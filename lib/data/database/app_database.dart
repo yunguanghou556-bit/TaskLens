@@ -169,7 +169,7 @@ class AppDatabase extends _$AppDatabase {
 
       await into(nativeReminderProjection).insert(
         NativeReminderProjectionCompanion.insert(
-          platformNotificationId: notificationId,
+          platformNotificationId: Value(notificationId),
           taskId: taskId,
           scheduleRevision: initialRevision,
           triggerAtUtcMs: triggerAtUtcMs,

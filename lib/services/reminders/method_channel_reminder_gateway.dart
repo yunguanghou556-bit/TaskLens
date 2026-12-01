@@ -4,8 +4,7 @@ import 'package:tasklens/domain/entities/reminder_models.dart';
 import 'package:tasklens/domain/repositories/reminder_gateway.dart';
 
 class MethodChannelReminderGateway implements ReminderGateway {
-  MethodChannelReminderGateway({required SanitizedLogger logger})
-      : _logger = logger {
+  MethodChannelReminderGateway({required this._logger}) {
     _channel.setMethodCallHandler(_handleNativeCall);
   }
 

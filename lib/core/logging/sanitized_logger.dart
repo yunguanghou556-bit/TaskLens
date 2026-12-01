@@ -39,7 +39,7 @@ class SanitizedLogEntry {
 /// 脱敏本地日志记录器。
 /// 安全红线：严禁记录完整 OCR 文本、截图路径中的个人信息、姓名、学号或任务正文。
 class SanitizedLogger {
-  SanitizedLogger({int maxEntries = 200}) : _maxEntries = maxEntries;
+  SanitizedLogger({this._maxEntries = 200});
 
   final int _maxEntries;
   final ListQueue<SanitizedLogEntry> _entries = ListQueue<SanitizedLogEntry>();

@@ -6,8 +6,7 @@ import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/services/ocr_engine.dart';
 
 class AndroidMlKitChineseOcrEngine implements OcrEngine {
-  AndroidMlKitChineseOcrEngine({required SanitizedLogger logger})
-      : _logger = logger;
+  AndroidMlKitChineseOcrEngine({required this._logger});
 
   static const String engineIdentifier = 'mlkit_bundled_chinese_v2';
   static const int maxFileSizeBytes = 25 * 1024 * 1024;
