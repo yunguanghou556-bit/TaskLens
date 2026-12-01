@@ -1,9 +1,15 @@
 pluginManagement {
     val flutterSdkPath = run {
-        val properties = java.util.Properties()
-        file("local.properties").inputStream().use { properties.load(it) }
-        val flutterSdkPath = properties.getProperty("flutter.sdk")
-        require(flutterSdkPath != null) { "flutter.sdk not set in local.properties" }
+        val localProps = file("local.properties")
+        val fromProps = if (localProps.exists()) {
+            val properties = java.util.Properties()
+            localProps.inputStream().use { properties.load(it) }
+            properties.getProperty("flutter.sdk")
+        } else {
+            null
+        }
+        val flutterSdkPath = fromProps ?: System.getenv("FLUTTER_ROOT")
+        require(flutterSdkPath != null) { "flutter.sdk not set in local.properties or FLUTTER_ROOT" }
         flutterSdkPath
     }
 

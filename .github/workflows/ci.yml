@@ -37,19 +37,6 @@ jobs:
             "build-tools;36.0.0" \
             "ndk;27.2.12479018"
 
-      - name: Set up Gradle 9.5.0 (for Wrapper Bootstrap)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.5.0'
-
-      - name: Ensure Android Gradle Wrapper exists
-        working-directory: android
-        run: |
-          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            gradle wrapper --gradle-version 9.5.0
-          fi
-          chmod +x gradlew
-
       - name: Set up Flutter (.fvmrc)
         uses: subosito/flutter-action@v2
         with:
@@ -65,6 +52,19 @@ jobs:
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
+
+      - name: Set up Gradle 9.5.0 (for Wrapper Bootstrap)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Ensure Android Gradle Wrapper exists
+        working-directory: android
+        run: |
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            gradle wrapper --gradle-version 9.5.0
+          fi
+          chmod +x gradlew
 
       - name: Generate Drift code
         run: dart run build_runner build --delete-conflicting-outputs

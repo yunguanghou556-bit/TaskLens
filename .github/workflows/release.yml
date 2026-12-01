@@ -38,6 +38,18 @@ jobs:
             "build-tools;36.0.0" \
             "ndk;27.2.12479018"
 
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: '.fvmrc'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies & generate code
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
       - name: Set up Gradle 9.5.0
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -50,18 +62,6 @@ jobs:
             gradle wrapper --gradle-version 9.5.0
           fi
           chmod +x gradlew
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: '.fvmrc'
-          channel: 'stable'
-          cache: true
-
-      - name: Install dependencies & generate code
-        run: |
-          flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
 
       - name: Run Analyzer & Tests
         run: |
