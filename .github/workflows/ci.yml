@@ -127,61 +127,15 @@ jobs:
 
       - name: Verify APK 16 KB ZIP Alignment & All 64-bit ELF LOAD Segments
         run: |
-          mkdir -p reports /tmp/apk_extract
+          mkdir -p reports
           APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
           ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
           LLVM_READELF=$(find "$ANDROID_HOME/ndk" -name "llvm-readelf" | head -n 1)
-
-          if [ ! -f "$APK_PATH" ]; then
-            echo "Release APK not found at $APK_PATH"
-            exit 1
-          fi
-
-          {
-            echo "=== 1. zipalign -c -P 16 -v 4 ==="
-            "$ZIPALIGN" -c -P 16 -v 4 "$APK_PATH"
-            echo ""
-            echo "=== 2. 64-bit ELF LOAD Segment Alignment Check ==="
-            unzip -q -o "$APK_PATH" "lib/arm64-v8a/*.so" "lib/x86_64/*.so" -d /tmp/apk_extract || true
-            SO_FILES=$(find /tmp/apk_extract -name "*.so" | sort)
-            if [ -z "$SO_FILES" ]; then
-              echo "ERROR: No 64-bit .so files extracted from APK!"
-              exit 1
-            fi
-            FAILED=0
-            for so in $SO_FILES; do
-              echo "--- Checking $so ---"
-              "$LLVM_READELF" -lW "$so" | grep -E "Type|LOAD" || true
-              if ! "$LLVM_READELF" -lW "$so" | python3 -c '
-import sys
-failed = False
-loads = 0
-for line in sys.stdin:
-    parts = line.split()
-    if parts and parts[0] == "LOAD":
-        loads += 1
-        align_str = parts[-1]
-        align = int(align_str, 16) if align_str.startswith("0x") else int(align_str)
-        if align < 0x4000:
-            print(f"FAIL_ALIGN={align_str} ({align})")
-            failed = True
-if loads == 0:
-    print("ERROR: No LOAD segments found")
-    sys.exit(1)
-sys.exit(1 if failed else 0)
-'; then
-                echo "FAIL: $so has LOAD segment alignment < 16KB"
-                FAILED=1
-              else
-                echo "PASS: $so all LOAD segments >= 16KB (0x4000)"
-              fi
-            done
-            if [ "$FAILED" -ne 0 ]; then
-              echo "OVERALL_16KB_ELF_CHECK=FAIL"
-              exit 1
-            fi
-            echo "OVERALL_16KB_ELF_CHECK=PASS"
-          } | tee reports/16kb-alignment-report.txt
+          python3 scripts/check_16kb_alignment.py \
+            --apk "$APK_PATH" \
+            --zipalign "$ZIPALIGN" \
+            --readelf "$LLVM_READELF" \
+            --report "reports/16kb-alignment-report.txt"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
