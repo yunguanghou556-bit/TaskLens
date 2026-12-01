@@ -146,7 +146,13 @@ void main() {
     expect(find.text('路径完全一致: PASS'), findsOneWidget);
 
     final scheduleBtn = find.text('调度 10s 测试提醒');
-    await tester.scrollUntilVisible(scheduleBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      scheduleBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(scheduleBtn);
+    await tester.pumpAndSettle();
     await tester.tap(scheduleBtn);
     await tester.pumpAndSettle();
 
@@ -154,7 +160,9 @@ void main() {
     expect(find.textContaining('inexactScheduled'), findsOneWidget);
   });
 
-  testWidgets('DeepLink initial taskId routes to DeepLinkTaskPage', (tester) async {
+  testWidgets(
+    'DeepLink initial taskId routes to DeepLinkTaskPage and disposes cleanly',
+    (tester) async {
     const fakePath = '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
     final db = AppDatabase(NativeDatabase.memory());
     final gateway = _FakeReminderGateway(fakePath);
@@ -179,7 +187,12 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    expect(gateway.deepLinkHandler, isNotNull);
     expect(find.text('M0 通知深链验证'), findsOneWidget);
     expect(find.text('传递的 taskId: task-deep-999'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(gateway.deepLinkHandler, isNull);
   });
 }

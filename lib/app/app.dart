@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tasklens/app/router.dart';
 import 'package:tasklens/app/theme.dart';
+import 'package:tasklens/domain/repositories/reminder_gateway.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 
 class TaskLensApp extends ConsumerStatefulWidget {
@@ -13,18 +14,20 @@ class TaskLensApp extends ConsumerStatefulWidget {
 }
 
 class _TaskLensAppState extends ConsumerState<TaskLensApp> {
+  late final ReminderGateway _gateway;
+
   @override
   void initState() {
     super.initState();
-    final gateway = ref.read(reminderGatewayProvider);
+    _gateway = ref.read(reminderGatewayProvider);
     final router = ref.read(routerProvider);
-    gateway.setDeepLinkHandler((taskId) {
+    _gateway.setDeepLinkHandler((taskId) {
       router.go('/spike/task/${Uri.encodeComponent(taskId)}');
     });
 
     // 启动后异步执行一次幂等对账，不阻塞首帧渲染
     unawaited(
-      gateway
+      _gateway
           .reconcile()
           .catchError((_) => throw StateError('startup_reconcile_failed'))
           .then<void>((_) {}, onError: (_) {}),
@@ -33,7 +36,7 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
 
   @override
   void dispose() {
-    ref.read(reminderGatewayProvider).setDeepLinkHandler(null);
+    _gateway.setDeepLinkHandler(null);
     super.dispose();
   }
 
