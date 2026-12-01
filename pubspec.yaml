@@ -1,0 +1,42 @@
+name: tasklens
+description: "TaskLens V1.0 — 面向大学生的本地优先截图标注与截止提醒任务管理应用"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # 状态管理与路由
+  flutter_riverpod: ^3.0.0
+  go_router: ^18.1.5
+
+  # 本地数据库 (Drift + sqlite3 3.x)
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  sqlite3: ^3.9.2
+  path_provider: ^2.1.6
+  path: ^1.9.1
+
+  # OCR 与图片导入裁剪
+  google_mlkit_text_recognition: ^1.0.3
+  image_picker: ^1.2.4
+  image_cropper: ^14.0.0
+
+  # 哈希与标识
+  crypto: ^3.0.6
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.16.2
+
+flutter:
+  uses-material-design: true

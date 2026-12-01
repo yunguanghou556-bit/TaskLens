@@ -1,0 +1,52 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tasklens/app/router.dart';
+import 'package:tasklens/app/theme.dart';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
+
+class TaskLensApp extends ConsumerStatefulWidget {
+  const TaskLensApp({super.key});
+
+  @override
+  ConsumerState<TaskLensApp> createState() => _TaskLensAppState();
+}
+
+class _TaskLensAppState extends ConsumerState<TaskLensApp> {
+  @override
+  void initState() {
+    super.initState();
+    final gateway = ref.read(reminderGatewayProvider);
+    final router = ref.read(routerProvider);
+    gateway.setDeepLinkHandler((taskId) {
+      router.go('/spike/task/${Uri.encodeComponent(taskId)}');
+    });
+
+    // 启动后异步执行一次幂等对账，不阻塞首帧渲染
+    unawaited(
+      gateway.reconcile().catchError(
+        (_) => throw StateError('startup_reconcile_failed'),
+      ).then<void>((_) {}, onError: (_) {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    ref.read(reminderGatewayProvider).setDeepLinkHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = ref.watch(routerProvider);
+
+    return MaterialApp.router(
+      title: 'TaskLens',
+      debugShowCheckedModeBanner: false,
+      theme: TaskLensTheme.light(),
+      darkTheme: TaskLensTheme.dark(),
+      themeMode: ThemeMode.system,
+      routerConfig: router,
+    );
+  }
+}
