@@ -24,9 +24,10 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
 
     // 启动后异步执行一次幂等对账，不阻塞首帧渲染
     unawaited(
-      gateway.reconcile().catchError(
-        (_) => throw StateError('startup_reconcile_failed'),
-      ).then<void>((_) {}, onError: (_) {}),
+      gateway
+          .reconcile()
+          .catchError((_) => throw StateError('startup_reconcile_failed'))
+          .then<void>((_) {}, onError: (_) {}),
     );
   }
 

@@ -9,9 +9,7 @@ class DeepLinkTaskPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('M0 通知深链验证'),
-      ),
+      appBar: AppBar(title: const Text('M0 通知深链验证')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),

@@ -69,9 +69,6 @@ jobs:
       - name: Generate Drift code
         run: dart run build_runner build --delete-conflicting-outputs
 
-      - name: Check Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test
-
       - name: Run Flutter Analyzer
         run: flutter analyze
 
@@ -156,3 +153,12 @@ jobs:
             reports/merged-manifest-audit.txt
             pubspec.lock
           retention-days: 30
+
+      - name: Check Dart formatting
+        run: |
+          if ! dart format --output=none --set-exit-if-changed lib test; then
+            echo "::error::Dart formatting check failed. Exact diff below:"
+            dart format lib test > /dev/null
+            git diff lib test
+            exit 1
+          fi

@@ -1,11 +1,7 @@
 import 'dart:ui';
 
 class OcrLine {
-  const OcrLine({
-    required this.text,
-    this.boundingBox,
-    this.confidence,
-  });
+  const OcrLine({required this.text, this.boundingBox, this.confidence});
 
   final String text;
   final Rect? boundingBox;
@@ -13,11 +9,7 @@ class OcrLine {
 }
 
 class OcrBlock {
-  const OcrBlock({
-    required this.text,
-    required this.lines,
-    this.boundingBox,
-  });
+  const OcrBlock({required this.text, required this.lines, this.boundingBox});
 
   final String text;
   final List<OcrLine> lines;
@@ -42,11 +34,7 @@ class OcrDocument {
   bool get isSuccess => errorCode == null;
 }
 
-enum FieldOrigin {
-  ocr,
-  user,
-  defaultNow,
-}
+enum FieldOrigin { ocr, user, defaultNow }
 
 class OcrCandidate<T> {
   const OcrCandidate({

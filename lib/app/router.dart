@@ -14,10 +14,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: initialLocation,
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => const M0SpikeHubPage(),
-      ),
+      GoRoute(path: '/', builder: (context, state) => const M0SpikeHubPage()),
       GoRoute(
         path: '/spike/task/:taskId',
         builder: (context, state) {

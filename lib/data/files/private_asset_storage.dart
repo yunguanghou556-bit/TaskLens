@@ -38,7 +38,9 @@ class PrivateAssetStorage {
     return dir;
   }
 
-  Future<CopiedSourceAsset> copyOriginalToPrivateStorage(File originalFile) async {
+  Future<CopiedSourceAsset> copyOriginalToPrivateStorage(
+    File originalFile,
+  ) async {
     final bytes = await originalFile.readAsBytes();
     final digest = sha256.convert(bytes).toString();
     final assetId = _uuid.v4();

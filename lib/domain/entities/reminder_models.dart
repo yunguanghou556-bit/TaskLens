@@ -63,10 +63,7 @@ class ReminderSchedule {
 }
 
 class ScheduleResult {
-  const ScheduleResult({
-    required this.status,
-    this.reason,
-  });
+  const ScheduleResult({required this.status, this.reason});
 
   final ScheduleStatus status;
   final String? reason;
