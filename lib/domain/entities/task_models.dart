@@ -69,7 +69,7 @@ class TaskItem {
   TaskDerivedStatus statusAt(DateTime nowUtc) {
     if (row.isCompleted) return TaskDerivedStatus.completed;
     final nowMs = nowUtc.millisecondsSinceEpoch;
-    if (nowMs > row.deadlineAtUtcMs) return TaskDerivedStatus.overdue;
+    if (nowMs >= row.deadlineAtUtcMs) return TaskDerivedStatus.overdue;
     if (nowMs < row.startAtUtcMs) return TaskDerivedStatus.notStarted;
     return TaskDerivedStatus.inProgress;
   }
@@ -81,7 +81,14 @@ class TaskItem {
     if (row.isCompleted) return false;
     final nowMs = nowUtc.millisecondsSinceEpoch;
     final limitMs = nowUtc.add(window).millisecondsSinceEpoch;
-    return row.deadlineAtUtcMs >= nowMs && row.deadlineAtUtcMs <= limitMs;
+    return row.deadlineAtUtcMs > nowMs && row.deadlineAtUtcMs <= limitMs;
+  }
+
+  int reminderOffsetSecondsFor(ReminderRow reminder) {
+    final diffSec = ((row.deadlineAtUtcMs - reminder.triggerAtUtcMs) / 1000)
+        .round();
+    if (diffSec < 0) return reminder.offsetMinutes * 60;
+    return diffSec;
   }
 
   bool isTodayAt(DateTime nowLocal) {
@@ -96,26 +103,29 @@ class TaskItem {
 class ReminderPreferences {
   const ReminderPreferences({
     this.remindersEnabled = true,
-    this.defaultOffsetsMinutes = const [1440, 60, 30],
+    this.defaultOffsetsSeconds = const [86400, 3600, 1800, 0],
     this.vibrationEnabled = true,
     this.urgentAlarmModeEnabled = false,
   });
 
   final bool remindersEnabled;
-  final List<int> defaultOffsetsMinutes;
+  final List<int> defaultOffsetsSeconds;
   final bool vibrationEnabled;
   final bool urgentAlarmModeEnabled;
 
+  List<int> get defaultOffsetsMinutes =>
+      defaultOffsetsSeconds.map((s) => s ~/ 60).toSet().toList();
+
   ReminderPreferences copyWith({
     bool? remindersEnabled,
-    List<int>? defaultOffsetsMinutes,
+    List<int>? defaultOffsetsSeconds,
     bool? vibrationEnabled,
     bool? urgentAlarmModeEnabled,
   }) {
     return ReminderPreferences(
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
-      defaultOffsetsMinutes:
-          defaultOffsetsMinutes ?? this.defaultOffsetsMinutes,
+      defaultOffsetsSeconds:
+          defaultOffsetsSeconds ?? this.defaultOffsetsSeconds,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
       urgentAlarmModeEnabled:
           urgentAlarmModeEnabled ?? this.urgentAlarmModeEnabled,

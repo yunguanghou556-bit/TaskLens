@@ -157,11 +157,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('任务趋势'), findsOneWidget);
       expect(find.text('四象限分布'), findsOneWidget);
+      expect(find.text('重置'), findsOneWidget);
 
       await tester.tap(find.text('设置'));
       await tester.pumpAndSettle();
       expect(find.text('提醒设置'), findsOneWidget);
       expect(find.text('隐私与权限'), findsOneWidget);
+
+      await tester.tap(find.text('隐私与权限'));
+      await tester.pumpAndSettle();
+      expect(find.text('本地优先隐私承诺'), findsOneWidget);
+      expect(find.text('M0 开发者技术诊断台'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

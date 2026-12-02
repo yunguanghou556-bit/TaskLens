@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tasklens/data/database/app_database.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
@@ -8,6 +9,35 @@ import 'package:uuid/uuid.dart';
 final tasksStreamProvider = StreamProvider<List<TaskItem>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.watchAllTasks();
+});
+
+final liveNowProvider = StreamProvider<DateTime>((ref) {
+  final hasPending =
+      ref
+          .watch(tasksStreamProvider)
+          .value
+          ?.any((t) => !t.isCompleted) ??
+      false;
+  final controller = StreamController<DateTime>();
+  controller.add(DateTime.now());
+  Timer? timer;
+  if (hasPending) {
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!controller.isClosed) {
+        controller.add(DateTime.now());
+      }
+    });
+  }
+  ref.onDispose(() {
+    timer?.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
+
+final statsResetAtUtcMsProvider = StreamProvider<int?>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.watchStatsResetAtUtcMs();
 });
 
 final reminderPreferencesProvider = FutureProvider<ReminderPreferences>((ref) {
@@ -49,7 +79,8 @@ class TaskActionsController {
     required DateTime deadlineAtLocal,
     String? deadlineOriginalText,
     TaskQuadrant? quadrant,
-    required List<int> reminderOffsetsMinutes,
+    List<int> reminderOffsetsMinutes = const [],
+    List<int>? reminderOffsetsSeconds,
     required bool remindersEnabled,
     String? sourceAssetId,
     String? evidenceText,
@@ -72,6 +103,7 @@ class TaskActionsController {
       deadlineOriginalText: deadlineOriginalText,
       quadrant: quadrant,
       reminderOffsetsMinutes: reminderOffsetsMinutes,
+      reminderOffsetsSeconds: reminderOffsetsSeconds,
       remindersEnabled: remindersEnabled,
       sourceAssetId: sourceAssetId,
       evidenceText: evidenceText,
@@ -94,7 +126,8 @@ class TaskActionsController {
     required String startTimeOrigin,
     required DateTime deadlineAtLocal,
     TaskQuadrant? quadrant,
-    required List<int> reminderOffsetsMinutes,
+    List<int> reminderOffsetsMinutes = const [],
+    List<int>? reminderOffsetsSeconds,
     required bool remindersEnabled,
   }) async {
     final db = _ref.read(appDatabaseProvider);
@@ -113,6 +146,7 @@ class TaskActionsController {
       deadlineZoneId: zoneId,
       quadrant: quadrant,
       reminderOffsetsMinutes: reminderOffsetsMinutes,
+      reminderOffsetsSeconds: reminderOffsetsSeconds,
       remindersEnabled: remindersEnabled,
     );
     for (final id in cancelledIds) {
@@ -161,6 +195,15 @@ class TaskActionsController {
   Future<void> saveReminderPreferences(ReminderPreferences prefs) async {
     await _ref.read(appDatabaseProvider).saveReminderPreferences(prefs);
     _ref.invalidate(reminderPreferencesProvider);
+  }
+
+  Future<void> resetStatsBaseline() async {
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await _ref.read(appDatabaseProvider).setStatsResetAtUtcMs(nowMs);
+  }
+
+  Future<void> clearStatsResetBaseline() async {
+    await _ref.read(appDatabaseProvider).setStatsResetAtUtcMs(null);
   }
 
   Future<int> pruneOrphanImages() async {

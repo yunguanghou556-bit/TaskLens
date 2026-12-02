@@ -44,7 +44,9 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
   DateTime? _deadlineAt;
   TaskQuadrant? _quadrant;
   bool _remindersEnabled = true;
-  List<int> _reminderOffsets = [1440, 60, 30];
+  List<int> _reminderOffsetsSeconds = [
+    ...ReminderPlanner.defaultPresetOffsetsSeconds,
+  ];
   bool _saving = false;
   bool _showRawOcr = false;
 
@@ -63,8 +65,11 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       _deadlineAt = existing.deadlineAtLocal;
       _quadrant = existing.quadrant;
       if (existing.reminders.isNotEmpty) {
-        _reminderOffsets =
-            existing.reminders.map((r) => r.offsetMinutes).toSet().toList()
+        _reminderOffsetsSeconds =
+            existing.reminders
+                .map(existing.reminderOffsetSecondsFor)
+                .toSet()
+                .toList()
               ..sort((a, b) => b.compareTo(a));
       }
     } else if (draft != null) {
@@ -92,7 +97,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       if (!mounted) return;
       setState(() {
         _remindersEnabled = prefs.remindersEnabled;
-        _reminderOffsets = [...prefs.defaultOffsetsMinutes];
+        _reminderOffsetsSeconds = [...prefs.defaultOffsetsSeconds];
       });
     } catch (_) {}
   }
@@ -105,7 +110,10 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
     super.dispose();
   }
 
-  Future<DateTime?> _pickDateTime(DateTime initial) async {
+  Future<DateTime?> _pickDateTime(
+    DateTime initial, {
+    bool withSeconds = false,
+  }) async {
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -113,6 +121,25 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       lastDate: DateTime(2035),
     );
     if (date == null || !mounted) return null;
+    if (withSeconds) {
+      final pickedTime = await showDialog<_PickedHms>(
+        context: context,
+        builder: (_) => _TimeWithSecondsDialog(
+          initialHour: initial.hour,
+          initialMinute: initial.minute,
+          initialSecond: initial.second,
+        ),
+      );
+      if (pickedTime == null) return null;
+      return DateTime(
+        date.year,
+        date.month,
+        date.day,
+        pickedTime.hour,
+        pickedTime.minute,
+        pickedTime.second,
+      );
+    }
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
@@ -121,6 +148,69 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       return DateTime(date.year, date.month, date.day, 23, 59);
     }
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  Future<void> _addCustomReminderNode() async {
+    final controller = TextEditingController();
+    var useSeconds = false;
+    final offsetSec = await showDialog<int>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('添加自定义提醒'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('提前分钟')),
+                  ButtonSegment(value: true, label: Text('提前秒数')),
+                ],
+                selected: {useSeconds},
+                onSelectionChanged: (set) =>
+                    setDialogState(() => useSeconds = set.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: useSeconds ? '提前秒数（1~3600）' : '提前分钟数（1~43200）',
+                  hintText: useSeconds ? '例如：30（代表提前 30 秒）' : '例如：15',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = int.tryParse(controller.text.trim());
+                if (val == null || val <= 0) return;
+                if (useSeconds && val <= 3600) {
+                  Navigator.of(context).pop(val);
+                } else if (!useSeconds && val <= 43200) {
+                  Navigator.of(context).pop(val * 60);
+                }
+              },
+              child: const Text('添加'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (offsetSec != null && mounted) {
+      setState(() {
+        _reminderOffsetsSeconds = <int>{..._reminderOffsetsSeconds, offsetSec}
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+      });
+    }
   }
 
   Future<void> _submit() async {
@@ -153,7 +243,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
           startTimeOrigin: _startTimeOrigin,
           deadlineAtLocal: deadline,
           quadrant: _quadrant,
-          reminderOffsetsMinutes: _reminderOffsets,
+          reminderOffsetsSeconds: _reminderOffsetsSeconds,
           remindersEnabled: _remindersEnabled,
         );
       } else {
@@ -167,7 +257,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
           deadlineAtLocal: deadline,
           deadlineOriginalText: draft?.deadlineCandidate.sourceText,
           quadrant: _quadrant,
-          reminderOffsetsMinutes: _reminderOffsets,
+          reminderOffsetsSeconds: _reminderOffsetsSeconds,
           remindersEnabled: _remindersEnabled,
           sourceAssetId: widget.args?.sourceAssetId,
           evidenceText: draft?.rawFullText,
@@ -324,11 +414,20 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                     isWarning: _deadlineAt == null,
                     valueText: _deadlineAt == null
                         ? '未识别到明确截止时间，点击选择'
-                        : formatDateTimeFull(_deadlineAt!),
+                        : formatDateTimeFull(_deadlineAt!, showSeconds: true),
                     onTap: () async {
+                      final now = DateTime.now();
+                      final defaultInitial = DateTime(
+                        now.year,
+                        now.month,
+                        now.day,
+                        23,
+                        59,
+                        0,
+                      );
                       final picked = await _pickDateTime(
-                        _deadlineAt ??
-                            DateTime.now().add(const Duration(days: 1)),
+                        _deadlineAt ?? defaultInitial,
+                        withSeconds: true,
                       );
                       if (picked != null && mounted) {
                         setState(() => _deadlineAt = picked);
@@ -408,22 +507,116 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                               ),
                             ],
                           ),
-                          if (_remindersEnabled)
+                          if (_remindersEnabled) ...[
                             Wrap(
                               spacing: 6,
                               runSpacing: 6,
-                              children: _reminderOffsets
-                                  .map(
-                                    (m) => Chip(
-                                      label: Text(
-                                        ReminderPlanner.formatOffsetLabel(m),
-                                        style: const TextStyle(fontSize: 12),
+                              children: [
+                                ...ReminderPlanner.defaultPresetOffsetsSeconds
+                                    .map((sec) {
+                                      final selected = _reminderOffsetsSeconds
+                                          .contains(sec);
+                                      return FilterChip(
+                                        label: Text(
+                                          ReminderPlanner
+                                              .formatOffsetSecondsLabel(sec),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        selected: selected,
+                                        onSelected: (val) {
+                                          setState(() {
+                                            final next = {
+                                              ..._reminderOffsetsSeconds,
+                                            };
+                                            if (val) {
+                                              next.add(sec);
+                                            } else {
+                                              next.remove(sec);
+                                            }
+                                            _reminderOffsetsSeconds =
+                                                next.toList()..sort(
+                                                  (a, b) => b.compareTo(a),
+                                                );
+                                          });
+                                        },
+                                      );
+                                    }),
+                                ..._reminderOffsetsSeconds
+                                    .where(
+                                      (sec) =>
+                                          !ReminderPlanner
+                                              .defaultPresetOffsetsSeconds
+                                              .contains(sec),
+                                    )
+                                    .map(
+                                      (customSec) => InputChip(
+                                        label: Text(
+                                          ReminderPlanner
+                                              .formatOffsetSecondsLabel(
+                                                customSec,
+                                              ),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        selected: true,
+                                        onDeleted: () {
+                                          setState(() {
+                                            _reminderOffsetsSeconds =
+                                                _reminderOffsetsSeconds
+                                                    .where(
+                                                      (s) => s != customSec,
+                                                    )
+                                                    .toList();
+                                          });
+                                        },
                                       ),
                                     ),
-                                  )
-                                  .toList(),
-                            )
-                          else
+                                ActionChip(
+                                  avatar: const Icon(Icons.add, size: 16),
+                                  label: const Text(
+                                    '自定义',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                  onPressed: _addCustomReminderNode,
+                                ),
+                              ],
+                            ),
+                            if (_deadlineAt != null) ...[
+                              const SizedBox(height: 8),
+                              Builder(
+                                builder: (context) {
+                                  final futurePlanned =
+                                      ReminderPlanner.planForDeadlineSeconds(
+                                        deadlineAtUtcMs: _deadlineAt!
+                                            .toUtc()
+                                            .millisecondsSinceEpoch,
+                                        offsetSecondsList:
+                                            _reminderOffsetsSeconds,
+                                        nowUtcMs: DateTime.now()
+                                            .toUtc()
+                                            .millisecondsSinceEpoch,
+                                      );
+                                  if (futurePlanned.isEmpty) {
+                                    return const Text(
+                                      '当前选中节点均早于此刻，建议保留「截止时刻」或添加更短提前时间',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    );
+                                  }
+                                  return Text(
+                                    '保存后将排期 ${futurePlanned.length} 条未来提醒',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ] else
                             const Text(
                               '已关闭本任务提醒',
                               style: TextStyle(
@@ -603,6 +796,224 @@ class _DateTimePickerTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PickedHms {
+  const _PickedHms(this.hour, this.minute, this.second);
+  final int hour;
+  final int minute;
+  final int second;
+}
+
+class _TimeWithSecondsDialog extends StatefulWidget {
+  const _TimeWithSecondsDialog({
+    required this.initialHour,
+    required this.initialMinute,
+    required this.initialSecond,
+  });
+
+  final int initialHour;
+  final int initialMinute;
+  final int initialSecond;
+
+  @override
+  State<_TimeWithSecondsDialog> createState() => _TimeWithSecondsDialogState();
+}
+
+class _TimeWithSecondsDialogState extends State<_TimeWithSecondsDialog> {
+  late int _hour;
+  late int _minute;
+  late int _second;
+  late FixedExtentScrollController _hourCtrl;
+  late FixedExtentScrollController _minCtrl;
+  late FixedExtentScrollController _secCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _hour = widget.initialHour.clamp(0, 23);
+    _minute = widget.initialMinute.clamp(0, 59);
+    _second = widget.initialSecond.clamp(0, 59);
+    _hourCtrl = FixedExtentScrollController(initialItem: _hour);
+    _minCtrl = FixedExtentScrollController(initialItem: _minute);
+    _secCtrl = FixedExtentScrollController(initialItem: _second);
+  }
+
+  @override
+  void dispose() {
+    _hourCtrl.dispose();
+    _minCtrl.dispose();
+    _secCtrl.dispose();
+    super.dispose();
+  }
+
+  void _jumpTo(int h, int m, int s) {
+    setState(() {
+      _hour = h;
+      _minute = m;
+      _second = s;
+    });
+    _hourCtrl.jumpToItem(h);
+    _minCtrl.jumpToItem(m);
+    _secCtrl.jumpToItem(s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview =
+        '${_hour.toString().padLeft(2, '0')}:'
+        '${_minute.toString().padLeft(2, '0')}:'
+        '${_second.toString().padLeft(2, '0')}';
+
+    return AlertDialog(
+      title: const Text('选择截止时间（时:分:秒）'),
+      content: SizedBox(
+        width: 280,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: TaskLensColors.brandPurpleSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                preview,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: TaskLensColors.brandPurpleDeep,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 150,
+              child: Row(
+                children: [
+                  _buildWheel(
+                    label: '时',
+                    controller: _hourCtrl,
+                    count: 24,
+                    selectedValue: _hour,
+                    onChanged: (v) => setState(() => _hour = v),
+                  ),
+                  const Text(
+                    ':',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  ),
+                  _buildWheel(
+                    label: '分',
+                    controller: _minCtrl,
+                    count: 60,
+                    selectedValue: _minute,
+                    onChanged: (v) => setState(() => _minute = v),
+                  ),
+                  const Text(
+                    ':',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  ),
+                  _buildWheel(
+                    label: '秒',
+                    controller: _secCtrl,
+                    count: 60,
+                    selectedValue: _second,
+                    onChanged: (v) => setState(() => _second = v),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                ActionChip(
+                  label: const Text('23:59:00', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _jumpTo(23, 59, 0),
+                ),
+                ActionChip(
+                  label: const Text('00:00:00', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _jumpTo(0, 0, 0),
+                ),
+                ActionChip(
+                  label: const Text('当前+1分钟', style: TextStyle(fontSize: 12)),
+                  onPressed: () {
+                    final target = DateTime.now().add(
+                      const Duration(minutes: 1),
+                    );
+                    _jumpTo(target.hour, target.minute, 0);
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_PickedHms(_hour, _minute, _second)),
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWheel({
+    required String label,
+    required FixedExtentScrollController controller,
+    required int count,
+    required int selectedValue,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Colors.black54),
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: ListWheelScrollView.useDelegate(
+              controller: controller,
+              itemExtent: 38,
+              physics: const FixedExtentScrollPhysics(),
+              onSelectedItemChanged: onChanged,
+              childDelegate: ListWheelChildBuilderDelegate(
+                childCount: count,
+                builder: (context, index) {
+                  final selected = index == selectedValue;
+                  return Center(
+                    child: Text(
+                      index.toString().padLeft(2, '0'),
+                      style: TextStyle(
+                        fontSize: selected ? 20 : 15,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: selected
+                            ? TaskLensColors.brandPurple
+                            : Colors.black54,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

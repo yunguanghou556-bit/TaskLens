@@ -32,7 +32,8 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
   @override
   Widget build(BuildContext context) {
     final tasksAsync = ref.watch(tasksStreamProvider);
-    final nowUtc = DateTime.now().toUtc();
+    final nowLocal = ref.watch(liveNowProvider).value ?? DateTime.now();
+    final nowUtc = nowLocal.toUtc();
 
     return Scaffold(
       appBar: AppBar(
@@ -224,6 +225,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                             final task = filtered[index];
                             return TaskCard(
                               task: task,
+                              nowLocal: nowLocal,
                               onTap: () => context.push('/task/${task.id}'),
                               onToggleCompleted: (val) => ref
                                   .read(taskActionsProvider)

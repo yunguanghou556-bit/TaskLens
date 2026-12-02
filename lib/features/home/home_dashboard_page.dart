@@ -24,7 +24,7 @@ class HomeDashboardPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tasksAsync = ref.watch(tasksStreamProvider);
     final permAsync = ref.watch(permissionStateProvider);
-    final nowLocal = DateTime.now();
+    final nowLocal = ref.watch(liveNowProvider).value ?? DateTime.now();
     final nowUtc = nowLocal.toUtc();
     final weekday = _weekdays[(nowLocal.weekday - 1).clamp(0, 6)];
 
@@ -89,6 +89,7 @@ class HomeDashboardPage extends ConsumerWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
                             task: task,
+                            nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)
@@ -112,6 +113,7 @@ class HomeDashboardPage extends ConsumerWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
                             task: task,
+                            nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)
@@ -135,6 +137,7 @@ class HomeDashboardPage extends ConsumerWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
                             task: task,
+                            nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)

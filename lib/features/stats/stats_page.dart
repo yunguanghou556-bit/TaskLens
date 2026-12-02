@@ -5,6 +5,7 @@ import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/data/database/app_database.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
+import 'package:tasklens/features/widgets/task_card.dart';
 
 enum StatsRange { week, month, all }
 
@@ -18,14 +19,64 @@ class StatsPage extends ConsumerStatefulWidget {
 class _StatsPageState extends ConsumerState<StatsPage> {
   StatsRange _range = StatsRange.week;
 
+  Future<void> _confirmResetStats(int? currentResetAtMs) async {
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('重置统计'),
+        content: const Text(
+          '将记录当前时间为统计起点，仅统计重置后新创建的任务；您已有的待办与历史任务不会被删除。',
+        ),
+        actions: [
+          if (currentResetAtMs != null)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('restore'),
+              child: const Text('恢复全部历史'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop('reset'),
+            child: const Text('确认重置'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'reset') {
+      await ref.read(taskActionsProvider).resetStatsBaseline();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已重置统计起点，仅统计之后新建的任务')),
+      );
+    } else if (action == 'restore') {
+      await ref.read(taskActionsProvider).clearStatsResetBaseline();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已恢复统计全部历史任务')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tasksAsync = ref.watch(tasksStreamProvider);
-    final nowUtc = DateTime.now().toUtc();
+    final resetAtMs = ref.watch(statsResetAtUtcMsProvider).value;
+    final nowLocal = ref.watch(liveNowProvider).value ?? DateTime.now();
+    final nowUtc = nowLocal.toUtc();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('统计', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _confirmResetStats(resetAtMs),
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: const Text('重置'),
+          ),
+        ],
       ),
       body: SafeArea(
         child: tasksAsync.when(
@@ -33,6 +84,9 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           error: (err, _) => Center(child: Text('加载失败: ${err.runtimeType}')),
           data: (allItems) {
             final filtered = allItems.where((item) {
+              if (resetAtMs != null && item.row.createdAtUtcMs < resetAtMs) {
+                return false;
+              }
               if (_range == StatsRange.all) return true;
               final days = _range == StatsRange.week ? 7 : 30;
               final cutoffMs = nowUtc
@@ -66,6 +120,52 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                     setState(() => _range = set.first);
                   },
                 ),
+                if (resetAtMs != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: TaskLensColors.brandPurpleSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.filter_alt_outlined,
+                          size: 16,
+                          color: TaskLensColors.brandPurpleDeep,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '统计起点：${formatDateTimeFull(DateTime.fromMillisecondsSinceEpoch(resetAtMs, isUtc: true).toLocal())} 之后新建的任务',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: TaskLensColors.brandPurpleDeep,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => ref
+                              .read(taskActionsProvider)
+                              .clearStatsResetBaseline(),
+                          child: const Text(
+                            '恢复全部',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Row(
                   children: [

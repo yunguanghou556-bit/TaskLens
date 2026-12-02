@@ -61,48 +61,66 @@ class SettingsPage extends ConsumerWidget {
                     icon: Icons.info_outline_rounded,
                     title: '关于 TaskLens',
                     subtitle: 'Local-first 学习任务管理应用',
-                    onTap: () => showAboutDialog(
-                      context: context,
-                      applicationName: 'TaskLens',
-                      applicationVersion: 'V1.0 (0.1.0+1)',
-                      children: const [
-                        Text(
-                          '面向大学生的本地优先任务与截止提醒助手。任务、截图与离线中文 OCR 均默认仅保存在本地设备，不上传云端。',
-                        ),
-                      ],
-                    ),
+                    onTap: () => _showAboutDialog(context),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '版本信息',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'TaskLens V1.0 (0.1.0+1) · 本地离线优先',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+            _VersionInfoCard(onOpenDiagnostics: () => context.push('/m0-spike')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    var tapCount = 0;
+    DateTime? lastTap;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('关于 TaskLens'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GestureDetector(
+              onTap: () {
+                final now = DateTime.now();
+                if (lastTap == null ||
+                    now.difference(lastTap!) > const Duration(seconds: 2)) {
+                  tapCount = 1;
+                } else {
+                  tapCount++;
+                }
+                lastTap = now;
+                if (tapCount >= 5) {
+                  Navigator.of(dialogContext).pop();
+                  context.push('/m0-spike');
+                }
+              },
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  '版本：V1.0 (0.1.0+1)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            const Text(
+              '面向大学生的本地优先任务与截止提醒助手。任务、截图与离线中文 OCR 均默认仅保存在本地设备，不上传云端。',
+              style: TextStyle(fontSize: 13, height: 1.5),
+            ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
       ),
     );
   }
@@ -170,6 +188,65 @@ class _SettingsTile extends StatelessWidget {
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: onTap,
+    );
+  }
+}
+
+class _VersionInfoCard extends StatefulWidget {
+  const _VersionInfoCard({required this.onOpenDiagnostics});
+
+  final VoidCallback onOpenDiagnostics;
+
+  @override
+  State<_VersionInfoCard> createState() => _VersionInfoCardState();
+}
+
+class _VersionInfoCardState extends State<_VersionInfoCard> {
+  int _tapCount = 0;
+  DateTime? _lastTap;
+
+  void _handleTap() {
+    final now = DateTime.now();
+    if (_lastTap == null ||
+        now.difference(_lastTap!) > const Duration(seconds: 2)) {
+      _tapCount = 1;
+    } else {
+      _tapCount++;
+    }
+    _lastTap = now;
+    if (_tapCount >= 5) {
+      _tapCount = 0;
+      widget.onOpenDiagnostics();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: _handleTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '版本信息',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'TaskLens V1.0 (0.1.0+1) · 本地离线优先',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

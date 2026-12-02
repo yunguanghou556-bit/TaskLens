@@ -15,7 +15,8 @@ class ReminderSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
-  static const List<int> _presetOffsets = [1440, 60, 30];
+  static const List<int> _presetOffsetsSeconds =
+      ReminderPlanner.defaultPresetOffsetsSeconds;
 
   ReminderPreferences? _prefs;
 
@@ -44,40 +45,64 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
     final prefs = _prefs;
     if (prefs == null) return;
     final controller = TextEditingController();
-    final minutes = await showDialog<int>(
+    var useSeconds = false;
+    final offsetSec = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('添加自定义提醒节点'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: '提前分钟数',
-            hintText: '例如：120（代表提前 2 小时）',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('添加自定义提醒节点'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('提前分钟')),
+                  ButtonSegment(value: true, label: Text('提前秒数')),
+                ],
+                selected: {useSeconds},
+                onSelectionChanged: (set) =>
+                    setDialogState(() => useSeconds = set.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: useSeconds ? '提前秒数（1~3600）' : '提前分钟数（1~43200）',
+                  hintText: useSeconds
+                      ? '例如：30（代表提前 30 秒）'
+                      : '例如：120（代表提前 2 小时）',
+                ),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = int.tryParse(controller.text.trim());
+                if (val == null || val <= 0) return;
+                if (useSeconds && val <= 3600) {
+                  Navigator.of(context).pop(val);
+                } else if (!useSeconds && val <= 43200) {
+                  Navigator.of(context).pop(val * 60);
+                }
+              },
+              child: const Text('添加'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text.trim());
-              if (val != null && val > 0 && val <= 43200) {
-                Navigator.of(context).pop(val);
-              }
-            },
-            child: const Text('添加'),
-          ),
-        ],
       ),
     );
     controller.dispose();
-    if (minutes != null) {
-      final updated = <int>{...prefs.defaultOffsetsMinutes, minutes}.toList()
+    if (offsetSec != null) {
+      final updated = <int>{...prefs.defaultOffsetsSeconds, offsetSec}.toList()
         ..sort((a, b) => b.compareTo(a));
-      await _save(prefs.copyWith(defaultOffsetsMinutes: updated));
+      await _save(prefs.copyWith(defaultOffsetsSeconds: updated));
     }
   }
 
@@ -115,34 +140,40 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                   Card(
                     child: Column(
                       children: [
-                        ..._presetOffsets.map((offset) {
-                          final checked = prefs.defaultOffsetsMinutes.contains(
-                            offset,
+                        ..._presetOffsetsSeconds.map((offsetSec) {
+                          final checked = prefs.defaultOffsetsSeconds.contains(
+                            offsetSec,
                           );
                           return CheckboxListTile(
                             title: Text(
-                              ReminderPlanner.formatOffsetLabel(offset),
+                              ReminderPlanner.formatOffsetSecondsLabel(
+                                offsetSec,
+                              ),
                             ),
-                            subtitle: Text('截止前 $offset 分钟'),
+                            subtitle: Text(
+                              offsetSec == 0
+                                  ? '到达截止时间立即触发提醒'
+                                  : '截止前 ${offsetSec ~/ 60} 分钟',
+                            ),
                             activeColor: TaskLensColors.brandPurple,
                             value: checked,
                             onChanged: (val) {
-                              final set = {...prefs.defaultOffsetsMinutes};
+                              final set = {...prefs.defaultOffsetsSeconds};
                               if (val == true) {
-                                set.add(offset);
+                                set.add(offsetSec);
                               } else {
-                                set.remove(offset);
+                                set.remove(offsetSec);
                               }
                               final sorted = set.toList()
                                 ..sort((a, b) => b.compareTo(a));
                               _save(
-                                prefs.copyWith(defaultOffsetsMinutes: sorted),
+                                prefs.copyWith(defaultOffsetsSeconds: sorted),
                               );
                             },
                           );
                         }),
-                        ...prefs.defaultOffsetsMinutes
-                            .where((o) => !_presetOffsets.contains(o))
+                        ...prefs.defaultOffsetsSeconds
+                            .where((o) => !_presetOffsetsSeconds.contains(o))
                             .map(
                               (custom) => ListTile(
                                 leading: const Icon(
@@ -150,17 +181,19 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                                   color: TaskLensColors.brandPurple,
                                 ),
                                 title: Text(
-                                  ReminderPlanner.formatOffsetLabel(custom),
+                                  ReminderPlanner.formatOffsetSecondsLabel(
+                                    custom,
+                                  ),
                                 ),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.delete_outline),
                                   onPressed: () {
-                                    final next = prefs.defaultOffsetsMinutes
+                                    final next = prefs.defaultOffsetsSeconds
                                         .where((e) => e != custom)
                                         .toList();
                                     _save(
                                       prefs.copyWith(
-                                        defaultOffsetsMinutes: next,
+                                        defaultOffsetsSeconds: next,
                                       ),
                                     );
                                   },
@@ -174,7 +207,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                             color: TaskLensColors.brandPurple,
                           ),
                           title: const Text('自定义提醒'),
-                          subtitle: const Text('添加更多提前提醒分钟数'),
+                          subtitle: const Text('添加更多提前分钟数或秒数'),
                           trailing: const Icon(Icons.add),
                           onTap: _addCustomOffsetDialog,
                         ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
@@ -162,19 +161,6 @@ class _PrivacyPermissionsPageState extends ConsumerState<PrivacyPermissionsPage>
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.developer_mode_rounded,
-                  color: TaskLensColors.brandPurple,
-                ),
-                title: const Text('M0 开发者技术诊断台'),
-                subtitle: const Text('查看 SQLite WAL、OCR 三阶段探针与脱敏日志'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => context.push('/m0-spike'),
               ),
             ),
           ],

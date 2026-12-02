@@ -2,30 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
 
-String formatDateTimeShort(DateTime dt) {
+String formatDateTimeShort(DateTime dt, {bool showSecondsIfNonZero = true}) {
   final month = dt.month.toString();
   final day = dt.day.toString();
   final hour = dt.hour.toString().padLeft(2, '0');
   final min = dt.minute.toString().padLeft(2, '0');
+  if (showSecondsIfNonZero && dt.second != 0) {
+    final sec = dt.second.toString().padLeft(2, '0');
+    return '$month月$day日 $hour:$min:$sec';
+  }
   return '$month月$day日 $hour:$min';
 }
 
-String formatDateTimeFull(DateTime dt) {
+String formatDateTimeFull(DateTime dt, {bool showSeconds = false}) {
   final month = dt.month.toString().padLeft(2, '0');
   final day = dt.day.toString().padLeft(2, '0');
   final hour = dt.hour.toString().padLeft(2, '0');
   final min = dt.minute.toString().padLeft(2, '0');
+  if (showSeconds || dt.second != 0) {
+    final sec = dt.second.toString().padLeft(2, '0');
+    return '${dt.year}-$month-$day $hour:$min:$sec';
+  }
   return '${dt.year}-$month-$day $hour:$min';
 }
 
-String formatRemainingLabel(DateTime deadlineLocal, {required bool completed}) {
+String formatRemainingLabel(
+  DateTime deadlineLocal, {
+  required bool completed,
+  DateTime? nowLocal,
+}) {
   if (completed) return '已完成';
-  final diff = deadlineLocal.difference(DateTime.now());
-  if (diff.isNegative) {
+  final now = nowLocal ?? DateTime.now();
+  final diff = deadlineLocal.difference(now);
+  if (diff.isNegative || diff == Duration.zero) {
     final overdue = diff.abs();
     if (overdue.inDays >= 1) return '已逾期 ${overdue.inDays} 天';
-    if (overdue.inHours >= 1) return '已逾期 ${overdue.inHours} 小时';
-    return '已逾期 ${overdue.inMinutes.clamp(1, 59)} 分钟';
+    if (overdue.inHours >= 1) {
+      final mins = overdue.inMinutes % 60;
+      return mins > 0
+          ? '已逾期 ${overdue.inHours} 小时 $mins 分钟'
+          : '已逾期 ${overdue.inHours} 小时';
+    }
+    if (overdue.inMinutes >= 1) {
+      return '已逾期 ${overdue.inMinutes} 分钟';
+    }
+    return '已逾期 ${overdue.inSeconds.clamp(1, 59)} 秒';
   }
   if (diff.inDays >= 1) {
     final hours = diff.inHours % 24;
@@ -35,7 +56,11 @@ String formatRemainingLabel(DateTime deadlineLocal, {required bool completed}) {
     final mins = diff.inMinutes % 60;
     return mins > 0 ? '剩余: ${diff.inHours}小时 $mins分钟' : '剩余: ${diff.inHours}小时';
   }
-  return '剩余: ${diff.inMinutes.clamp(0, 59)}分钟';
+  if (diff.inMinutes >= 1) {
+    return '剩余: ${diff.inMinutes}分钟';
+  }
+  final secs = (diff.inMilliseconds / 1000).ceil().clamp(1, 59);
+  return '剩余: $secs秒';
 }
 
 class TaskCard extends StatelessWidget {
@@ -43,16 +68,19 @@ class TaskCard extends StatelessWidget {
     required this.task,
     required this.onTap,
     required this.onToggleCompleted,
+    this.nowLocal,
     super.key,
   });
 
   final TaskItem task;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggleCompleted;
+  final DateTime? nowLocal;
 
   @override
   Widget build(BuildContext context) {
-    final nowUtc = DateTime.now().toUtc();
+    final effectiveNowLocal = nowLocal ?? DateTime.now();
+    final nowUtc = effectiveNowLocal.toUtc();
     final status = task.statusAt(nowUtc);
     final quadrant = task.quadrant;
     final qColor = TaskLensColors.quadrantAccent(quadrant);
@@ -144,6 +172,7 @@ class TaskCard extends StatelessWidget {
                           formatRemainingLabel(
                             task.deadlineAtLocal,
                             completed: task.isCompleted,
+                            nowLocal: effectiveNowLocal,
                           ),
                           style: TextStyle(
                             fontSize: 12,

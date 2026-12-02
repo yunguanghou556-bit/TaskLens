@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/data/database/app_database.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
+import 'package:tasklens/domain/services/reminder_planner.dart';
+import 'package:tasklens/features/widgets/task_card.dart';
 
 void main() {
   late AppDatabase db;
@@ -118,4 +120,92 @@ void main() {
       expect(stats.onTimeRatePercent, 0.0);
     },
   );
+
+  test(
+    'plans zero-offset deadline and custom second reminders and migrates prefs',
+    () async {
+      final nowMs = DateTime(2026, 12, 2, 23, 21, 0).toUtc().millisecondsSinceEpoch;
+      final deadlineMs = DateTime(2026, 12, 2, 23, 23, 0).toUtc().millisecondsSinceEpoch;
+
+      final planned = ReminderPlanner.planForDeadlineSeconds(
+        deadlineAtUtcMs: deadlineMs,
+        offsetSecondsList: const [86400, 3600, 1800, 30, 0],
+        nowUtcMs: nowMs,
+      );
+      expect(planned.map((e) => e.offsetSeconds).toList(), [30, 0]);
+      expect(
+        ReminderPlanner.formatOffsetSecondsLabel(30),
+        '提前 30 秒',
+      );
+      expect(
+        ReminderPlanner.formatOffsetSecondsLabel(0),
+        '截止时刻',
+      );
+
+      await db
+          .into(db.appSettings)
+          .insertOnConflictUpdate(
+            AppSettingsCompanion.insert(
+              key: 'reminder_preferences_v1',
+              value:
+                  '{"remindersEnabled":true,"defaultOffsetsMinutes":[1440,60,30]}',
+              updatedAtUtcMs: nowMs,
+            ),
+          );
+      final migrated = await db.loadReminderPreferences();
+      expect(migrated.defaultOffsetsSeconds, contains(0));
+    },
+  );
+
+  test('formats remaining and overdue labels down to seconds', () {
+    final now = DateTime(2026, 12, 2, 23, 22, 0);
+    expect(
+      formatRemainingLabel(
+        now.add(const Duration(seconds: 42)),
+        completed: false,
+        nowLocal: now,
+      ),
+      '剩余: 42秒',
+    );
+    expect(
+      formatRemainingLabel(
+        now.add(const Duration(minutes: 15)),
+        completed: false,
+        nowLocal: now,
+      ),
+      '剩余: 15分钟',
+    );
+    expect(
+      formatRemainingLabel(
+        now.add(const Duration(hours: 3, minutes: 20)),
+        completed: false,
+        nowLocal: now,
+      ),
+      '剩余: 3小时 20分钟',
+    );
+    expect(
+      formatRemainingLabel(
+        now.subtract(const Duration(seconds: 12)),
+        completed: false,
+        nowLocal: now,
+      ),
+      '已逾期 12 秒',
+    );
+    expect(
+      formatRemainingLabel(
+        now.subtract(const Duration(minutes: 3)),
+        completed: false,
+        nowLocal: now,
+      ),
+      '已逾期 3 分钟',
+    );
+  });
+
+  test('persists stats reset baseline without deleting tasks', () async {
+    expect(await db.watchStatsResetAtUtcMs().first, isNull);
+    await db.setStatsResetAtUtcMs(123456789);
+    expect(await db.watchStatsResetAtUtcMs().first, 123456789);
+    await db.setStatsResetAtUtcMs(null);
+    expect(await db.watchStatsResetAtUtcMs().first, isNull);
+  });
 }

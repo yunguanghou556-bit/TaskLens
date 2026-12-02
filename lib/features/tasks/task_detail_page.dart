@@ -17,6 +17,7 @@ class TaskDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tasksAsync = ref.watch(tasksStreamProvider);
+    final nowLocal = ref.watch(liveNowProvider).value ?? DateTime.now();
     final storage = ref.read(privateAssetStorageProvider);
 
     return Scaffold(
@@ -43,7 +44,7 @@ class TaskDetailPage extends ConsumerWidget {
               );
             }
 
-            final status = task.statusAt(DateTime.now().toUtc());
+            final status = task.statusAt(nowLocal.toUtc());
             final quadrant = task.quadrant;
 
             return Column(
@@ -95,7 +96,10 @@ class TaskDetailPage extends ConsumerWidget {
                               _DetailRow(
                                 icon: Icons.flag_outlined,
                                 label: '截止时间',
-                                value: formatDateTimeFull(task.deadlineAtLocal),
+                                value: formatDateTimeFull(
+                                  task.deadlineAtLocal,
+                                  showSeconds: true,
+                                ),
                               ),
                               const Divider(height: 18),
                               _DetailRow(
@@ -104,6 +108,7 @@ class TaskDetailPage extends ConsumerWidget {
                                 value: formatRemainingLabel(
                                   task.deadlineAtLocal,
                                   completed: task.isCompleted,
+                                  nowLocal: nowLocal,
                                 ),
                               ),
                               const Divider(height: 18),
@@ -124,8 +129,11 @@ class TaskDetailPage extends ConsumerWidget {
                                     : task.reminders
                                           .map(
                                             (r) =>
-                                                ReminderPlanner.formatOffsetLabel(
-                                                  r.offsetMinutes,
+                                                ReminderPlanner
+                                                    .formatOffsetSecondsLabel(
+                                                  task.reminderOffsetSecondsFor(
+                                                    r,
+                                                  ),
                                                 ),
                                           )
                                           .join(' · '),

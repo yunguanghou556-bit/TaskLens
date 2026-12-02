@@ -75,6 +75,7 @@ class AppDatabase extends _$AppDatabase {
   static const int maxPlatformNotificationId = 2147483647;
   static const String _nextPlatformIdKey = 'next_platform_notification_id';
   static const String _reminderPrefsKey = 'reminder_preferences_v1';
+  static const String _statsResetAtKey = 'stats_reset_at_utc_ms_v1';
   static const int currentProjectionVersion = 1;
 
   @override
@@ -581,7 +582,8 @@ class AppDatabase extends _$AppDatabase {
     required String deadlineZoneId,
     String? deadlineOriginalText,
     TaskQuadrant? quadrant,
-    required List<int> reminderOffsetsMinutes,
+    List<int> reminderOffsetsMinutes = const [],
+    List<int>? reminderOffsetsSeconds,
     required bool remindersEnabled,
     String? sourceAssetId,
     String? evidenceText,
@@ -624,9 +626,11 @@ class AppDatabase extends _$AppDatabase {
 
       if (!remindersEnabled) return const <int>[];
 
-      final planned = ReminderPlanner.planForDeadline(
+      final planned = ReminderPlanner.planForDeadlineSeconds(
         deadlineAtUtcMs: deadlineAtUtcMs,
-        offsetMinutesList: reminderOffsetsMinutes,
+        offsetSecondsList:
+            reminderOffsetsSeconds ??
+            reminderOffsetsMinutes.map((m) => m * 60).toList(),
         nowUtcMs: nowMs,
       );
 
@@ -652,7 +656,9 @@ class AppDatabase extends _$AppDatabase {
             active: const Value(true),
             isCompleted: const Value(false),
             titleSnapshot: title.trim(),
-            bodySnapshot: ReminderPlanner.formatOffsetLabel(node.offsetMinutes),
+            bodySnapshot: ReminderPlanner.formatOffsetSecondsBody(
+              node.offsetSeconds,
+            ),
             projectionVersion: const Value(currentProjectionVersion),
           ),
         );
@@ -686,7 +692,8 @@ class AppDatabase extends _$AppDatabase {
     required int deadlineAtUtcMs,
     required String deadlineZoneId,
     TaskQuadrant? quadrant,
-    required List<int> reminderOffsetsMinutes,
+    List<int> reminderOffsetsMinutes = const [],
+    List<int>? reminderOffsetsSeconds,
     required bool remindersEnabled,
   }) {
     return transaction(() async {
@@ -748,9 +755,11 @@ class AppDatabase extends _$AppDatabase {
       );
 
       if (!existing.isCompleted && remindersEnabled) {
-        final planned = ReminderPlanner.planForDeadline(
+        final planned = ReminderPlanner.planForDeadlineSeconds(
           deadlineAtUtcMs: deadlineAtUtcMs,
-          offsetMinutesList: reminderOffsetsMinutes,
+          offsetSecondsList:
+              reminderOffsetsSeconds ??
+              reminderOffsetsMinutes.map((m) => m * 60).toList(),
           nowUtcMs: nowMs,
         );
         for (final node in planned) {
@@ -773,8 +782,8 @@ class AppDatabase extends _$AppDatabase {
               active: const Value(true),
               isCompleted: const Value(false),
               titleSnapshot: title.trim(),
-              bodySnapshot: ReminderPlanner.formatOffsetLabel(
-                node.offsetMinutes,
+              bodySnapshot: ReminderPlanner.formatOffsetSecondsBody(
+                node.offsetSeconds,
               ),
               projectionVersion: const Value(currentProjectionVersion),
             ),
@@ -959,16 +968,26 @@ class AppDatabase extends _$AppDatabase {
     if (row == null) return const ReminderPreferences();
     try {
       final decoded = jsonDecode(row.value) as Map<String, dynamic>;
-      final rawOffsets = decoded['defaultOffsetsMinutes'] as List<dynamic>?;
-      final offsets =
-          rawOffsets?.map((e) => (e as num).toInt()).toList() ??
-          const [1440, 60, 30];
-      return ReminderPreferences(
+      final rawSeconds = decoded['defaultOffsetsSeconds'] as List<dynamic>?;
+      final rawMinutes = decoded['defaultOffsetsMinutes'] as List<dynamic>?;
+      var offsetsSec = rawSeconds != null
+          ? rawSeconds.map((e) => (e as num).toInt()).toList()
+          : (rawMinutes?.map((e) => (e as num).toInt() * 60).toList() ??
+                [...ReminderPlanner.defaultPresetOffsetsSeconds]);
+      final migrated = decoded['migratedDeadlineNodeV2'] == true;
+      if (!migrated && !offsetsSec.contains(0)) {
+        offsetsSec = [...offsetsSec, 0]..sort((a, b) => b.compareTo(a));
+      }
+      final prefs = ReminderPreferences(
         remindersEnabled: decoded['remindersEnabled'] != false,
-        defaultOffsetsMinutes: offsets,
+        defaultOffsetsSeconds: offsetsSec,
         vibrationEnabled: decoded['vibrationEnabled'] != false,
         urgentAlarmModeEnabled: decoded['urgentAlarmModeEnabled'] == true,
       );
+      if (!migrated) {
+        await saveReminderPreferences(prefs);
+      }
+      return prefs;
     } catch (_) {
       return const ReminderPreferences();
     }
@@ -976,15 +995,46 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> saveReminderPreferences(ReminderPreferences prefs) async {
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final sortedSec = prefs.defaultOffsetsSeconds.toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
     await into(appSettings).insertOnConflictUpdate(
       AppSettingsCompanion.insert(
         key: _reminderPrefsKey,
         value: jsonEncode({
           'remindersEnabled': prefs.remindersEnabled,
-          'defaultOffsetsMinutes': prefs.defaultOffsetsMinutes,
+          'defaultOffsetsSeconds': sortedSec,
+          'defaultOffsetsMinutes': sortedSec
+              .map((s) => s ~/ 60)
+              .toSet()
+              .toList(),
+          'migratedDeadlineNodeV2': true,
           'vibrationEnabled': prefs.vibrationEnabled,
           'urgentAlarmModeEnabled': prefs.urgentAlarmModeEnabled,
         }),
+        updatedAtUtcMs: nowMs,
+      ),
+    );
+  }
+
+  Stream<int?> watchStatsResetAtUtcMs() {
+    return (select(appSettings)
+          ..where((s) => s.key.equals(_statsResetAtKey)))
+        .watchSingleOrNull()
+        .map((row) => row == null ? null : int.tryParse(row.value));
+  }
+
+  Future<void> setStatsResetAtUtcMs(int? utcMs) async {
+    if (utcMs == null) {
+      await (delete(
+        appSettings,
+      )..where((s) => s.key.equals(_statsResetAtKey))).go();
+      return;
+    }
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await into(appSettings).insertOnConflictUpdate(
+      AppSettingsCompanion.insert(
+        key: _statsResetAtKey,
+        value: utcMs.toString(),
         updatedAtUtcMs: nowMs,
       ),
     );
