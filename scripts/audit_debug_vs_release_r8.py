@@ -53,7 +53,8 @@ def extract_dex_classes(apk_path: str, dexdump_bin: str) -> set[str]:
                 proc = subprocess.run(
                     [dexdump_bin, "-f", dex_file],
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 for line in (proc.stdout or "").splitlines():
