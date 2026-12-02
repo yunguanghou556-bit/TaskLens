@@ -1,7 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- TaskLens V1.0 最小化权限原则：
          不声明 INTERNET、READ_EXTERNAL_STORAGE、ACCESS_FINE_LOCATION、SYSTEM_ALERT_WINDOW 等非必要权限 -->
+    <!-- 通过 Manifest Merger 精准移除传递依赖（如 ML Kit / DataTransport）引入的 INTERNET 权限；
+         当前保守方案暂保留 ACCESS_NETWORK_STATE 与 DataTransport 组件 -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

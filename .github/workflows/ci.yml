@@ -108,6 +108,40 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
+      - name: Verify Release APK Exists
+        id: check_apk
+        run: |
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          if [ -s "$APK_PATH" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            ls -lh "$APK_PATH"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Release APK missing or empty at $APK_PATH"
+            exit 1
+          fi
+
+      - name: Upload Release APK Artifact
+        if: steps.check_apk.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tasklens-m0-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Collect Manifest Merger Release Report
+        if: always()
+        run: |
+          mkdir -p reports
+          if [ -f "build/app/outputs/logs/manifest-merger-release-report.txt" ]; then
+            cp "build/app/outputs/logs/manifest-merger-release-report.txt" "reports/manifest-merger-release-report.txt"
+          elif [ -f "android/app/build/outputs/logs/manifest-merger-release-report.txt" ]; then
+            cp "android/app/build/outputs/logs/manifest-merger-release-report.txt" "reports/manifest-merger-release-report.txt"
+          elif [ "${{ steps.check_apk.outputs.exists }}" = "true" ]; then
+            echo "::warning::manifest-merger-release-report.txt not found"
+          fi
+
       - name: Audit Release Runtime Classpath (ML Kit Dependencies)
         working-directory: android
         run: |
@@ -135,13 +169,6 @@ jobs:
             --readelf "$LLVM_READELF" \
             --report "reports/16kb-alignment-report.txt"
 
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
-
       - name: Upload Audit Reports & Lockfile
         if: always()
         uses: actions/upload-artifact@v4
@@ -151,6 +178,7 @@ jobs:
           path: |
             reports/16kb-alignment-report.txt
             reports/merged-manifest-audit.txt
+            reports/manifest-merger-release-report.txt
             reports/mlkit-dependencies.txt
             pubspec.lock
           retention-days: 30
