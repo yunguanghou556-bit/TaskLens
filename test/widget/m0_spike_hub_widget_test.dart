@@ -115,55 +115,60 @@ class _FakeOcrEngine implements OcrEngine {
 }
 
 void main() {
-  testWidgets('M0SpikeHubPage verifies path match and schedules degraded test alarm', (tester) async {
-    const fakePath = '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
-    final db = AppDatabase(NativeDatabase.memory());
-    final gateway = _FakeReminderGateway(fakePath);
-    final logger = SanitizedLogger();
+  testWidgets(
+    'M0SpikeHubPage verifies path match and schedules degraded test alarm',
+    (tester) async {
+      const fakePath =
+          '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
+      final db = AppDatabase(NativeDatabase.memory());
+      final gateway = _FakeReminderGateway(fakePath);
+      final logger = SanitizedLogger();
 
-    addTearDown(() async {
-      await db.close();
-    });
+      addTearDown(() async {
+        await db.close();
+      });
 
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: (retryCount, error) => null,
-        overrides: [
-          sanitizedLoggerProvider.overrideWithValue(logger),
-          appDatabaseProvider.overrideWithValue(db),
-          databaseCanonicalPathProvider.overrideWithValue(fakePath),
-          reminderGatewayProvider.overrideWithValue(gateway),
-          ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
-          initialDeepLinkTaskIdProvider.overrideWithValue(null),
-        ],
-        child: const TaskLensApp(),
-      ),
-    );
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (retryCount, error) => null,
+          overrides: [
+            sanitizedLoggerProvider.overrideWithValue(logger),
+            appDatabaseProvider.overrideWithValue(db),
+            databaseCanonicalPathProvider.overrideWithValue(fakePath),
+            reminderGatewayProvider.overrideWithValue(gateway),
+            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
+            initialDeepLinkTaskIdProvider.overrideWithValue(null),
+          ],
+          child: const TaskLensApp(),
+        ),
+      );
 
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    expect(find.text('TaskLens M0 技术 Spike 验证台'), findsOneWidget);
-    expect(find.text('路径完全一致: PASS'), findsOneWidget);
+      expect(find.text('TaskLens M0 技术 Spike 验证台'), findsOneWidget);
+      expect(find.text('路径完全一致: PASS'), findsOneWidget);
 
-    final scheduleBtn = find.text('调度 10s 测试提醒');
-    await tester.scrollUntilVisible(
-      scheduleBtn,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(scheduleBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(scheduleBtn);
-    await tester.pumpAndSettle();
+      final scheduleBtn = find.text('调度 10s 测试提醒');
+      await tester.scrollUntilVisible(
+        scheduleBtn,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(scheduleBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(scheduleBtn);
+      await tester.pumpAndSettle();
 
-    expect(gateway.upserted.length, 1);
-    expect(find.textContaining('inexactScheduled'), findsOneWidget);
-  });
+      expect(gateway.upserted.length, 1);
+      expect(find.textContaining('inexactScheduled'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'DeepLink initial taskId routes to DeepLinkTaskPage and disposes cleanly',
     (tester) async {
-      const fakePath = '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
+      const fakePath =
+          '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
       final db = AppDatabase(NativeDatabase.memory());
       final gateway = _FakeReminderGateway(fakePath);
 

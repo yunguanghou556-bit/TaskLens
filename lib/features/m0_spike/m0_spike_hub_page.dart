@@ -200,8 +200,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
           newTriggerAtUtcMs: nowMs + 60000 + (i * 1000),
           newDeadlineAtUtcMs: nowMs + 120000 + (i * 1000),
         );
-        final readFuture =
-            gateway.readProjectionForSpike(created.platformNotificationId);
+        final readFuture = gateway.readProjectionForSpike(
+          created.platformNotificationId,
+        );
         final results = await Future.wait([writeFuture, readFuture]);
         final snap = results[1] as NativeProjectionReadSnapshot;
         if (snap.status == 'found' && snap.taskId == created.taskId) {
@@ -209,8 +210,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         }
       }
 
-      final latestSnap =
-          await gateway.readProjectionForSpike(created.platformNotificationId);
+      final latestSnap = await gateway.readProjectionForSpike(
+        created.platformNotificationId,
+      );
 
       if (!mounted) return;
       setState(() {
@@ -253,8 +255,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         bodySnapshot: '点击通知可深链进入 taskId=${record.taskId}',
       ),
     );
-    final snap =
-        await gateway.readProjectionForSpike(record.platformNotificationId);
+    final snap = await gateway.readProjectionForSpike(
+      record.platformNotificationId,
+    );
 
     if (!mounted) return;
     setState(() {
@@ -282,8 +285,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
       newTriggerAtUtcMs: nowMs + 25000,
       newDeadlineAtUtcMs: nowMs + 60000,
     );
-    final snap =
-        await gateway.readProjectionForSpike(current.platformNotificationId);
+    final snap = await gateway.readProjectionForSpike(
+      current.platformNotificationId,
+    );
     if (!mounted) return;
     setState(() {
       _activeSpikeTask = SpikeTaskScheduleRecord(
@@ -307,8 +311,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
     final gateway = ref.read(reminderGatewayProvider);
     await db.markSpikeTaskCompleted(current.taskId);
     await gateway.cancel(current.platformNotificationId);
-    final snap =
-        await gateway.readProjectionForSpike(current.platformNotificationId);
+    final snap = await gateway.readProjectionForSpike(
+      current.platformNotificationId,
+    );
     if (!mounted) return;
     setState(() {
       _lastProjectionSnapshot = snap;
@@ -326,14 +331,14 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
     for (final id in deletedIds) {
       await gateway.cancel(id);
     }
-    final snap =
-        await gateway.readProjectionForSpike(current.platformNotificationId);
+    final snap = await gateway.readProjectionForSpike(
+      current.platformNotificationId,
+    );
     if (!mounted) return;
     setState(() {
       _activeSpikeTask = null;
       _lastProjectionSnapshot = snap;
-      _reminderActionLog =
-          '已硬删除任务并取消闹钟（Kotlin 查询投影状态=${snap.status}）';
+      _reminderActionLog = '已硬删除任务并取消闹钟（Kotlin 查询投影状态=${snap.status}）';
     });
   }
 
@@ -410,7 +415,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
               context,
               title: 'M0-2：Bundled 离线中文 OCR Spike',
               children: [
-                const Text('说明：选图后先复制原图到私有目录计算 SHA-256，再可选裁剪并离线中文 OCR；绝不自动建任务。'),
+                const Text(
+                  '说明：选图后先复制原图到私有目录计算 SHA-256，再可选裁剪并离线中文 OCR；绝不自动建任务。',
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -453,7 +460,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: SelectableText(
@@ -561,13 +570,13 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: SelectableText(
-                    logger.entries.isEmpty
-                        ? '暂无诊断日志'
-                        : logger.exportReport(),
+                    logger.entries.isEmpty ? '暂无诊断日志' : logger.exportReport(),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),

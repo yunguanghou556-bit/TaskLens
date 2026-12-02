@@ -19,8 +19,9 @@ class AndroidMlKitChineseOcrEngine implements OcrEngine {
     if (_disposed) {
       _disposed = false;
     }
-    return _recognizer ??=
-        TextRecognizer(script: TextRecognitionScript.chinese);
+    return _recognizer ??= TextRecognizer(
+      script: TextRecognitionScript.chinese,
+    );
   }
 
   @override
@@ -66,22 +67,24 @@ class AndroidMlKitChineseOcrEngine implements OcrEngine {
       final recognized = await recognizer.processImage(inputImage);
       stopwatch.stop();
 
-      final blocks = recognized.blocks.map((block) {
-        final lines = block.lines
-            .map(
-              (line) => OcrLine(
-                text: line.text,
-                boundingBox: line.boundingBox,
-                confidence: line.confidence,
-              ),
-            )
-            .toList(growable: false);
-        return OcrBlock(
-          text: block.text,
-          lines: lines,
-          boundingBox: block.boundingBox,
-        );
-      }).toList(growable: false);
+      final blocks = recognized.blocks
+          .map((block) {
+            final lines = block.lines
+                .map(
+                  (line) => OcrLine(
+                    text: line.text,
+                    boundingBox: line.boundingBox,
+                    confidence: line.confidence,
+                  ),
+                )
+                .toList(growable: false);
+            return OcrBlock(
+              text: block.text,
+              lines: lines,
+              boundingBox: block.boundingBox,
+            );
+          })
+          .toList(growable: false);
 
       _logger.log(
         module: 'ocr',

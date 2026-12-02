@@ -3,14 +3,26 @@ import 'package:tasklens/core/logging/sanitized_logger.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 
 void main() {
-  test('ScheduleStatus maps wire values safely without losing failure states', () {
-    expect(ScheduleStatus.fromWire('exactScheduled'), ScheduleStatus.exactScheduled);
-    expect(ScheduleStatus.fromWire('inexactScheduled'), ScheduleStatus.inexactScheduled);
-    expect(ScheduleStatus.fromWire('permissionDenied'), ScheduleStatus.permissionDenied);
-    expect(ScheduleStatus.fromWire('failed'), ScheduleStatus.failed);
-    expect(ScheduleStatus.fromWire('unexpected'), ScheduleStatus.failed);
-    expect(ScheduleStatus.fromWire(null), ScheduleStatus.failed);
-  });
+  test(
+    'ScheduleStatus maps wire values safely without losing failure states',
+    () {
+      expect(
+        ScheduleStatus.fromWire('exactScheduled'),
+        ScheduleStatus.exactScheduled,
+      );
+      expect(
+        ScheduleStatus.fromWire('inexactScheduled'),
+        ScheduleStatus.inexactScheduled,
+      );
+      expect(
+        ScheduleStatus.fromWire('permissionDenied'),
+        ScheduleStatus.permissionDenied,
+      );
+      expect(ScheduleStatus.fromWire('failed'), ScheduleStatus.failed);
+      expect(ScheduleStatus.fromWire('unexpected'), ScheduleStatus.failed);
+      expect(ScheduleStatus.fromWire(null), ScheduleStatus.failed);
+    },
+  );
 
   test('ReminderPermissionState computes canShowNotifications properly', () {
     const enabled = ReminderPermissionState(

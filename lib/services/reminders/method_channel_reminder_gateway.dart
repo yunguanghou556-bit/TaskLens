@@ -8,8 +8,9 @@ class MethodChannelReminderGateway implements ReminderGateway {
     _channel.setMethodCallHandler(_handleNativeCall);
   }
 
-  static const MethodChannel _channel =
-      MethodChannel('com.tasklens.app/reminder_gateway');
+  static const MethodChannel _channel = MethodChannel(
+    'com.tasklens.app/reminder_gateway',
+  );
 
   final SanitizedLogger _logger;
   void Function(String taskId)? _deepLinkHandler;
@@ -31,7 +32,9 @@ class MethodChannelReminderGateway implements ReminderGateway {
 
   @override
   Future<String> getDatabaseCanonicalPath() async {
-    final path = await _channel.invokeMethod<String>('getDatabaseCanonicalPath');
+    final path = await _channel.invokeMethod<String>(
+      'getDatabaseCanonicalPath',
+    );
     if (path == null || path.isEmpty) {
       throw PlatformException(
         code: 'empty_db_path',
@@ -43,8 +46,9 @@ class MethodChannelReminderGateway implements ReminderGateway {
 
   @override
   Future<ReminderPermissionState> getPermissionState() async {
-    final map =
-        await _channel.invokeMapMethod<String, dynamic>('getPermissionState');
+    final map = await _channel.invokeMapMethod<String, dynamic>(
+      'getPermissionState',
+    );
     if (map == null) {
       throw PlatformException(
         code: 'null_permission_state',
@@ -66,8 +70,9 @@ class MethodChannelReminderGateway implements ReminderGateway {
 
   @override
   Future<bool> requestNotificationPermission() async {
-    final granted =
-        await _channel.invokeMethod<bool>('requestNotificationPermission');
+    final granted = await _channel.invokeMethod<bool>(
+      'requestNotificationPermission',
+    );
     return granted == true;
   }
 
@@ -161,8 +166,7 @@ class MethodChannelReminderGateway implements ReminderGateway {
     );
     return NativeProjectionReadSnapshot(
       status: map?['status'] as String? ?? 'unknown',
-      platformNotificationId:
-          (map?['platformNotificationId'] as num?)?.toInt(),
+      platformNotificationId: (map?['platformNotificationId'] as num?)?.toInt(),
       taskId: map?['taskId'] as String?,
       scheduleRevision: (map?['scheduleRevision'] as num?)?.toInt(),
       triggerAtUtcMs: (map?['triggerAtUtcMs'] as num?)?.toInt(),

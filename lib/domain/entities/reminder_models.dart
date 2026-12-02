@@ -41,7 +41,9 @@ class ReminderPermissionState {
   final int sdkInt;
 
   bool get canShowNotifications =>
-      notificationsEnabled && postNotificationsGranted && channelImportance != 0;
+      notificationsEnabled &&
+      postNotificationsGranted &&
+      channelImportance != 0;
 }
 
 class ReminderSchedule {

@@ -55,9 +55,7 @@ class AppDatabase extends _$AppDatabase {
     return AppDatabase(
       driftDatabase(
         name: 'tasklens',
-        native: DriftNativeOptions(
-          databasePath: () async => canonicalPath,
-        ),
+        native: DriftNativeOptions(databasePath: () async => canonicalPath),
       ),
     );
   }
@@ -71,26 +69,27 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-        },
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-          await customStatement('PRAGMA journal_mode = WAL');
-          await customStatement('PRAGMA busy_timeout = 3000');
-        },
-      );
+    onCreate: (m) async {
+      await m.createAll();
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+      await customStatement('PRAGMA journal_mode = WAL');
+      await customStatement('PRAGMA busy_timeout = 3000');
+    },
+  );
 
   Future<SqliteDiagnostics> readSqliteDiagnostics() async {
-    final journalRow =
-        await customSelect('PRAGMA journal_mode').getSingleOrNull();
+    final journalRow = await customSelect(
+      'PRAGMA journal_mode',
+    ).getSingleOrNull();
     final fkRow = await customSelect('PRAGMA foreign_keys').getSingleOrNull();
     final busyRow = await customSelect('PRAGMA busy_timeout').getSingleOrNull();
-    final versionRow =
-        await customSelect('SELECT sqlite_version() AS v').getSingleOrNull();
+    final versionRow = await customSelect(
+      'SELECT sqlite_version() AS v',
+    ).getSingleOrNull();
 
-    final journalMode =
-        journalRow?.data.values.first?.toString() ?? 'unknown';
+    final journalMode = journalRow?.data.values.first?.toString() ?? 'unknown';
     final fkRaw = fkRow?.data.values.first;
     final foreignKeysEnabled = fkRaw == 1 || fkRaw == true;
     final busyRaw = busyRow?.data.values.first;
@@ -108,9 +107,9 @@ class AppDatabase extends _$AppDatabase {
   /// 受控递增分配 1..2_147_483_647 范围内的正 int32 平台通知 ID。
   Future<int> allocateNextPlatformNotificationId() async {
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final existing = await (select(appSettings)
-          ..where((t) => t.key.equals(_nextPlatformIdKey)))
-        .getSingleOrNull();
+    final existing = await (select(
+      appSettings,
+    )..where((t) => t.key.equals(_nextPlatformIdKey))).getSingleOrNull();
 
     final nextId = existing == null ? 1 : int.parse(existing.value);
     if (nextId < 1 || nextId > maxPlatformNotificationId) {
@@ -216,8 +215,9 @@ class AppDatabase extends _$AppDatabase {
   }) {
     return transaction(() async {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      final task = await (select(tasks)..where((t) => t.id.equals(taskId)))
-          .getSingle();
+      final task = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingle();
       final nextRevision = task.scheduleRevision + 1;
 
       await (update(tasks)..where((t) => t.id.equals(taskId))).write(
@@ -228,28 +228,26 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-      await (update(reminders)
-            ..where(
-              (r) => r.platformNotificationId.equals(platformNotificationId),
-            ))
+      await (update(reminders)..where(
+            (r) => r.platformNotificationId.equals(platformNotificationId),
+          ))
           .write(
-        RemindersCompanion(
-          triggerAtUtcMs: Value(newTriggerAtUtcMs),
-          scheduleRevision: Value(nextRevision),
-        ),
-      );
+            RemindersCompanion(
+              triggerAtUtcMs: Value(newTriggerAtUtcMs),
+              scheduleRevision: Value(nextRevision),
+            ),
+          );
 
-      await (update(nativeReminderProjection)
-            ..where(
-              (p) => p.platformNotificationId.equals(platformNotificationId),
-            ))
+      await (update(nativeReminderProjection)..where(
+            (p) => p.platformNotificationId.equals(platformNotificationId),
+          ))
           .write(
-        NativeReminderProjectionCompanion(
-          scheduleRevision: Value(nextRevision),
-          triggerAtUtcMs: Value(newTriggerAtUtcMs),
-          active: const Value(true),
-        ),
-      );
+            NativeReminderProjectionCompanion(
+              scheduleRevision: Value(nextRevision),
+              triggerAtUtcMs: Value(newTriggerAtUtcMs),
+              active: const Value(true),
+            ),
+          );
 
       await into(scheduleOutbox).insert(
         ScheduleOutboxCompanion.insert(
@@ -274,8 +272,9 @@ class AppDatabase extends _$AppDatabase {
   Future<void> markSpikeTaskCompleted(String taskId) {
     return transaction(() async {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      final task = await (select(tasks)..where((t) => t.id.equals(taskId)))
-          .getSingle();
+      final task = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingle();
       final nextRevision = task.scheduleRevision + 1;
 
       await (update(tasks)..where((t) => t.id.equals(taskId))).write(
@@ -287,9 +286,9 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-      await (update(nativeReminderProjection)
-            ..where((p) => p.taskId.equals(taskId)))
-          .write(
+      await (update(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).write(
         NativeReminderProjectionCompanion(
           active: const Value(false),
           isCompleted: const Value(true),
@@ -303,22 +302,21 @@ class AppDatabase extends _$AppDatabase {
   Future<List<int>> deleteSpikeTask(String taskId) {
     return transaction(() async {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      final task = await (select(tasks)..where((t) => t.id.equals(taskId)))
-          .getSingleOrNull();
+      final task = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingleOrNull();
       if (task == null) {
         return const <int>[];
       }
 
-      final projections = await (select(nativeReminderProjection)
-            ..where((p) => p.taskId.equals(taskId)))
-          .get();
+      final projections = await (select(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).get();
       final ids = projections.map((p) => p.platformNotificationId).toList();
 
       await (update(nativeReminderProjection)
             ..where((p) => p.taskId.equals(taskId)))
-          .write(
-        const NativeReminderProjectionCompanion(active: Value(false)),
-      );
+          .write(const NativeReminderProjectionCompanion(active: Value(false)));
 
       for (final proj in projections) {
         await into(scheduleOutbox).insertOnConflictUpdate(
