@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/app/app.dart';
@@ -119,9 +120,6 @@ void main() {
     (tester) async {
       final db = AppDatabase(NativeDatabase.memory());
       final gateway = _TestReminderGateway();
-      addTearDown(() async {
-        await db.close();
-      });
 
       await tester.pumpWidget(
         ProviderScope(
@@ -164,6 +162,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('提醒设置'), findsOneWidget);
       expect(find.text('隐私与权限'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.runAsync(db.close);
     },
   );
 }
