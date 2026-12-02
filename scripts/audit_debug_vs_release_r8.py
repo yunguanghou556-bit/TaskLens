@@ -106,7 +106,30 @@ def main() -> int:
     for cls in CRITICAL_CLASSES:
         in_debug = cls in debug_classes
         in_release = cls in release_classes
-        report_lines.append(f"  {cls}: debug={in_debug}, release={in_release}")
+        java_name = cls[1:-1].replace("/", ".")
+        mapped_to = None
+        stripped = False
+        mapping_path = os.path.join(args.mapping_dir, "mapping.txt")
+        usage_path = os.path.join(args.mapping_dir, "usage.txt")
+        if not in_release and os.path.isfile(mapping_path):
+            prefix = f"{java_name} -> "
+            with open(mapping_path, "r", encoding="utf-8", errors="replace") as mf:
+                for mline in mf:
+                    if mline.startswith(prefix):
+                        mapped_to = mline.strip().split(" -> ", 1)[1].rstrip(":")
+                        break
+        if os.path.isfile(usage_path):
+            with open(usage_path, "r", encoding="utf-8", errors="replace") as uf:
+                for uline in uf:
+                    if uline.strip().rstrip(":") == java_name:
+                        stripped = True
+                        break
+        status = (
+            "KEPT_VERBATIM"
+            if in_release
+            else (f"RENAMED_TO:{mapped_to}" if mapped_to else ("STRIPPED_IN_USAGE" if stripped else "NOT_IN_RELEASE_DEX"))
+        )
+        report_lines.append(f"  {cls}: debug={in_debug}, release_exact={in_release}, r8_status={status}")
 
     debug_mlkit = sorted(c for c in debug_classes if "mlkit" in c.lower())
     release_mlkit = sorted(c for c in release_classes if "mlkit" in c.lower())

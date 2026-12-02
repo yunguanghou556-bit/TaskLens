@@ -201,10 +201,7 @@ void main() {
       await tester.tap(completeBtn);
       await tester.pumpAndSettle();
       expect(gateway.cancelled, [1]);
-      expect(
-        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
-        findsOneWidget,
-      );
+      expect(find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'), findsOneWidget);
     },
   );
 
@@ -257,18 +254,12 @@ void main() {
       await tester.ensureVisible(deleteBtn);
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
-        findsOneWidget,
-      );
+      expect(find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'), findsOneWidget);
 
       await tester.tap(deleteBtn);
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('当前无活动测试任务，请先点击「调度 10s 测试提醒」'),
-        findsWidgets,
-      );
+      expect(find.text('当前无活动测试任务，请先点击「调度 10s 测试提醒」'), findsWidgets);
 
       final reqPermBtn = find.text('申请通知权限');
       await tester.ensureVisible(reqPermBtn);
