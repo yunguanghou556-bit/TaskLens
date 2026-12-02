@@ -104,13 +104,13 @@ class _PrivacyPermissionsPageState
               ),
             ),
             const SizedBox(height: 14),
-            Card(
+            const Card(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
                         Icon(
                           Icons.battery_saver_rounded,
@@ -126,8 +126,8 @@ class _PrivacyPermissionsPageState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
+                    SizedBox(height: 8),
+                    Text(
                       '部分国产手机（荣耀、华为、小米、OPPO、vivo）默认会拦截重启开机广播（BOOT_COMPLETED）或限制后台唤醒。\n'
                       '为避免重启手机后未打开 App 时错过截止提醒，建议前往系统设置：\n'
                       '1. 允许 TaskLens「自启动 / 关联启动」；\n'
