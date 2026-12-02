@@ -15,3 +15,10 @@
 -dontwarn com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions$Builder
 -dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 -dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions$Builder
+
+# firebase-components 16.1.0 自带规则仅保留了类名，在 AGP 9.3.1 / R8 Full Mode 下会裁剪无参构造函数 <init>()，
+# 导致 CommonComponentRegistrar / VisionCommonRegistrar / TextRegistrar 反射实例化失败，
+# 使 MlKitContext.get(...) 返回 null 并触发 NullPointerException。
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}

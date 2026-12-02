@@ -140,6 +140,31 @@ def main() -> int:
     for cls in only_in_debug[:80]:
         report_lines.append(f"  - {cls}")
 
+    report_lines.append("")
+    report_lines.append("=== 3. ComponentRegistrar Constructor Check in R8 usage.txt ===")
+    registrar_names = (
+        "com.google.mlkit.common.internal.CommonComponentRegistrar",
+        "com.google.mlkit.vision.common.internal.VisionCommonRegistrar",
+        "com.google.mlkit.vision.text.internal.TextRegistrar",
+    )
+    usage_path = os.path.join(args.mapping_dir, "usage.txt")
+    stripped_registrar_members: list[str] = []
+    if os.path.isfile(usage_path):
+        current_cls = None
+        with open(usage_path, "r", encoding="utf-8", errors="replace") as uf:
+            for uline in uf:
+                if not uline.startswith(" "):
+                    header = uline.strip().rstrip(":")
+                    current_cls = header if header in registrar_names else None
+                    if current_cls:
+                        stripped_registrar_members.append(f"CLASS_STRIPPED: {current_cls}")
+                elif current_cls is not None:
+                    stripped_registrar_members.append(f"  {current_cls} -> {uline.strip()}")
+    if stripped_registrar_members:
+        report_lines.extend(stripped_registrar_members)
+    else:
+        report_lines.append("ALL_MLKIT_REGISTRAR_CONSTRUCTORS_AND_METHODS_KEPT=PASS")
+
     os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
     text = "\n".join(report_lines) + "\n"
     with open(args.report, "w", encoding="utf-8") as f:
