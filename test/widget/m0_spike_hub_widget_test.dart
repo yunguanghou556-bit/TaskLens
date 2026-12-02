@@ -163,36 +163,37 @@ void main() {
   testWidgets(
     'DeepLink initial taskId routes to DeepLinkTaskPage and disposes cleanly',
     (tester) async {
-    const fakePath = '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
-    final db = AppDatabase(NativeDatabase.memory());
-    final gateway = _FakeReminderGateway(fakePath);
+      const fakePath = '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
+      final db = AppDatabase(NativeDatabase.memory());
+      final gateway = _FakeReminderGateway(fakePath);
 
-    addTearDown(() async {
-      await db.close();
-    });
+      addTearDown(() async {
+        await db.close();
+      });
 
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: (retryCount, error) => null,
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          databaseCanonicalPathProvider.overrideWithValue(fakePath),
-          reminderGatewayProvider.overrideWithValue(gateway),
-          ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
-          initialDeepLinkTaskIdProvider.overrideWithValue('task-deep-999'),
-        ],
-        child: const TaskLensApp(),
-      ),
-    );
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (retryCount, error) => null,
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            databaseCanonicalPathProvider.overrideWithValue(fakePath),
+            reminderGatewayProvider.overrideWithValue(gateway),
+            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
+            initialDeepLinkTaskIdProvider.overrideWithValue('task-deep-999'),
+          ],
+          child: const TaskLensApp(),
+        ),
+      );
 
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    expect(gateway.deepLinkHandler, isNotNull);
-    expect(find.text('M0 通知深链验证'), findsOneWidget);
-    expect(find.text('传递的 taskId: task-deep-999'), findsOneWidget);
+      expect(gateway.deepLinkHandler, isNotNull);
+      expect(find.text('M0 通知深链验证'), findsOneWidget);
+      expect(find.text('传递的 taskId: task-deep-999'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-    expect(gateway.deepLinkHandler, isNull);
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(gateway.deepLinkHandler, isNull);
+    },
+  );
 }

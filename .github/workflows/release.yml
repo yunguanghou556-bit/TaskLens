@@ -36,7 +36,7 @@ jobs:
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
-            "ndk;27.2.12479018"
+            "ndk;28.2.13676358"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -44,6 +44,14 @@ jobs:
           flutter-version-file: '.fvmrc'
           channel: 'stable'
           cache: true
+
+      - name: Verify Vendored SQLite Source Checksums
+        run: |
+          printf '%s\n' \
+            '0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52  third_party/sqlite3/sqlite3.c' \
+            'd6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c  third_party/sqlite3/sqlite3.h' \
+            '48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b  third_party/sqlite3/sqlite3ext.h' \
+            | sha256sum -c -
 
       - name: Install dependencies & generate code
         run: |
