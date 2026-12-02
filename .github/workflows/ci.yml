@@ -195,7 +195,7 @@ jobs:
           retention-days: 30
 
       - name: Audit Debug vs Release ML Kit DEX & R8 Mapping
-        if: always()
+        if: steps.check_debug_apk.outputs.exists == 'true' && steps.check_apk.outputs.exists == 'true'
         run: |
           mkdir -p reports
           DEXDUMP="$ANDROID_HOME/build-tools/36.0.0/dexdump"

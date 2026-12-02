@@ -247,10 +247,6 @@ void main() {
 
       // 未调度任务时不应凭空制造虚假任务
       expect(await db.loadLatestActiveSpikeTask(), isNull);
-      expect(
-        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
-        findsOneWidget,
-      );
 
       final deleteBtn = find.text('硬删除任务');
       await tester.scrollUntilVisible(
@@ -260,6 +256,12 @@ void main() {
       );
       await tester.ensureVisible(deleteBtn);
       await tester.pumpAndSettle();
+
+      expect(
+        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
+        findsOneWidget,
+      );
+
       await tester.tap(deleteBtn);
       await tester.pumpAndSettle();
 
@@ -274,10 +276,7 @@ void main() {
       await tester.tap(reqPermBtn);
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('已跳转系统应用通知设置页'),
-        findsWidgets,
-      );
+      expect(find.textContaining('已跳转系统应用通知设置页'), findsWidgets);
 
       final callsBeforeResume = gateway.permissionStateCalls;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
