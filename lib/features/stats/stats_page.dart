@@ -1,0 +1,427 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tasklens/app/theme.dart';
+import 'package:tasklens/data/database/app_database.dart';
+import 'package:tasklens/domain/entities/task_models.dart';
+import 'package:tasklens/features/tasks/task_providers.dart';
+
+enum StatsRange { week, month, all }
+
+class StatsPage extends ConsumerStatefulWidget {
+  const StatsPage({super.key});
+
+  @override
+  ConsumerState<StatsPage> createState() => _StatsPageState();
+}
+
+class _StatsPageState extends ConsumerState<StatsPage> {
+  StatsRange _range = StatsRange.week;
+
+  @override
+  Widget build(BuildContext context) {
+    final tasksAsync = ref.watch(tasksStreamProvider);
+    final nowUtc = DateTime.now().toUtc();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          '统计',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: SafeArea(
+        child: tasksAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (err, _) => Center(child: Text('加载失败: ${err.runtimeType}')),
+          data: (allItems) {
+            final filtered = allItems.where((item) {
+              if (_range == StatsRange.all) return true;
+              final days = _range == StatsRange.week ? 7 : 30;
+              final cutoffMs = nowUtc
+                  .subtract(Duration(days: days))
+                  .millisecondsSinceEpoch;
+              return item.row.createdAtUtcMs >= cutoffMs ||
+                  item.row.deadlineAtUtcMs >= cutoffMs;
+            }).toList();
+
+            final stats = AppDatabase.computeStats(
+              filtered,
+              nowUtc: nowUtc,
+              trendDays: _range == StatsRange.month ? 14 : 7,
+            );
+
+            final rateText = stats.onTimeRatePercent == null
+                ? '--'
+                : '${stats.onTimeRatePercent!.toStringAsFixed(1)}%';
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                SegmentedButton<StatsRange>(
+                  segments: const [
+                    ButtonSegment(value: StatsRange.week, label: Text('近7天')),
+                    ButtonSegment(value: StatsRange.month, label: Text('近30天')),
+                    ButtonSegment(value: StatsRange.all, label: Text('全部')),
+                  ],
+                  selected: {_range},
+                  onSelectionChanged: (set) {
+                    setState(() => _range = set.first);
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MetricCard(
+                        value: '${stats.totalCount}',
+                        label: '任务总数',
+                        bgColor: TaskLensColors.brandPurpleSoft,
+                        fgColor: TaskLensColors.brandPurpleDeep,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricCard(
+                        value: '${stats.completedCount}',
+                        label: '已完成',
+                        bgColor: const Color(0xFFD1FAE5),
+                        fgColor: const Color(0xFF065F46),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricCard(
+                        value: rateText,
+                        label: '准时完成率',
+                        bgColor: const Color(0xFFF3F4F6),
+                        fgColor: const Color(0xFF1F2937),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '准时完成率口径：已到截止期任务中在截止前完成占比（当前已到期 ${stats.duePassedTotalCount} 项，按时完成 ${stats.onTimeCompletedDuePassedCount} 项）',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '任务趋势',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 140,
+                          width: double.infinity,
+                          child: CustomPaint(
+                            painter: _TrendLinePainter(
+                              counts: stats.dailyCreatedCounts,
+                              lineColor: TaskLensColors.brandPurple,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '四象限分布',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 116,
+                              height: 116,
+                              child: CustomPaint(
+                                painter: _DonutChartPainter(
+                                  counts: stats.quadrantCounts,
+                                  unclassifiedCount: stats.unclassifiedCount,
+                                ),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '${stats.totalCount}',
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const Text(
+                                        '总任务数',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  ...TaskQuadrant.values.map(
+                                    (q) => _LegendRow(
+                                      color: TaskLensColors.quadrantAccent(q),
+                                      label: q.label,
+                                      count: stats.quadrantCounts[q] ?? 0,
+                                      total: stats.totalCount,
+                                    ),
+                                  ),
+                                  _LegendRow(
+                                    color: TaskLensColors.quadrantAccent(null),
+                                    label: '未分类',
+                                    count: stats.unclassifiedCount,
+                                    total: stats.totalCount,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.value,
+    required this.label,
+    required this.bgColor,
+    required this.fgColor,
+  });
+
+  final String value;
+  final String label;
+  final Color bgColor;
+  final Color fgColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: fgColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: fgColor.withValues(alpha: 0.85),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendRow extends StatelessWidget {
+  const _LegendRow({
+    required this.color,
+    required this.label,
+    required this.count,
+    required this.total,
+  });
+
+  final Color color;
+  final String label;
+  final int count;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = total == 0 ? 0.0 : (count / total) * 100;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(label, style: const TextStyle(fontSize: 12)),
+          ),
+          Text(
+            '$count (${pct.toStringAsFixed(0)}%)',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrendLinePainter extends CustomPainter {
+  const _TrendLinePainter({required this.counts, required this.lineColor});
+
+  final List<int> counts;
+  final Color lineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFFEAE6F5)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 3; i++) {
+      final y = size.height * (i / 3);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    if (counts.isEmpty) return;
+    final maxVal = math.max(1, counts.reduce(math.max));
+    final stepX = counts.length == 1
+        ? size.width
+        : size.width / (counts.length - 1);
+
+    final path = Path();
+    final points = <Offset>[];
+    for (var i = 0; i < counts.length; i++) {
+      final x = counts.length == 1 ? size.width / 2 : i * stepX;
+      final normalized = counts[i] / maxVal;
+      final y = size.height - 12 - normalized * (size.height - 24);
+      final pt = Offset(x, y);
+      points.add(pt);
+      if (i == 0) {
+        path.moveTo(pt.dx, pt.dy);
+      } else {
+        path.lineTo(pt.dx, pt.dy);
+      }
+    }
+
+    final strokePaint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(path, strokePaint);
+
+    final dotFill = Paint()..color = lineColor;
+    for (final pt in points) {
+      canvas.drawCircle(pt, 4, dotFill);
+      canvas.drawCircle(
+        pt,
+        2,
+        Paint()..color = Colors.white,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendLinePainter oldDelegate) =>
+      oldDelegate.counts != counts || oldDelegate.lineColor != lineColor;
+}
+
+class _DonutChartPainter extends CustomPainter {
+  const _DonutChartPainter({
+    required this.counts,
+    required this.unclassifiedCount,
+  });
+
+  final Map<TaskQuadrant, int> counts;
+  final int unclassifiedCount;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total =
+        counts.values.fold<int>(0, (a, b) => a + b) + unclassifiedCount;
+    final rect = Rect.fromCircle(
+      center: Offset(size.width / 2, size.height / 2),
+      radius: (math.min(size.width, size.height) / 2) - 10,
+    );
+    const strokeWidth = 14.0;
+
+    if (total == 0) {
+      canvas.drawArc(
+        rect,
+        0,
+        math.pi * 2,
+        false,
+        Paint()
+          ..color = const Color(0xFFE5E7EB)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+      return;
+    }
+
+    var startAngle = -math.pi / 2;
+    void drawSlice(int count, Color color) {
+      if (count <= 0) return;
+      final sweep = (count / total) * math.pi * 2;
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+      startAngle += sweep;
+    }
+
+    for (final q in TaskQuadrant.values) {
+      drawSlice(counts[q] ?? 0, TaskLensColors.quadrantAccent(q));
+    }
+    drawSlice(unclassifiedCount, TaskLensColors.quadrantAccent(null));
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutChartPainter oldDelegate) =>
+      oldDelegate.counts != counts ||
+      oldDelegate.unclassifiedCount != unclassifiedCount;
+}

@@ -2,8 +2,20 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:tasklens/data/database/tables.dart';
+import 'package:tasklens/domain/entities/task_models.dart';
+import 'package:tasklens/domain/services/reminder_planner.dart';
 
 part 'app_database.g.dart';
+
+class TaskDeleteResult {
+  const TaskDeleteResult({
+    required this.cancelledNotificationIds,
+    required this.orphanAssetRelativePaths,
+  });
+
+  final List<int> cancelledNotificationIds;
+  final List<String> orphanAssetRelativePaths;
+}
 
 class SqliteDiagnostics {
   const SqliteDiagnostics({
@@ -62,6 +74,7 @@ class AppDatabase extends _$AppDatabase {
 
   static const int maxPlatformNotificationId = 2147483647;
   static const String _nextPlatformIdKey = 'next_platform_notification_id';
+  static const String _reminderPrefsKey = 'reminder_preferences_v1';
   static const int currentProjectionVersion = 1;
 
   @override
@@ -415,5 +428,647 @@ class AppDatabase extends _$AppDatabase {
       await (delete(tasks)..where((t) => t.id.equals(taskId))).go();
       return ids;
     });
+  }
+
+  // ==================== M1 正式业务 DAO 方法 ====================
+
+  Stream<List<TaskItem>> watchAllTasks() {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: {tasks, reminders, taskSources, sourceAssets},
+    ).watch().asyncMap((_) => getAllTasks());
+  }
+
+  Future<List<TaskItem>> getAllTasks() async {
+    final taskRows =
+        await (select(tasks)..orderBy([
+              (t) => OrderingTerm.asc(t.isCompleted),
+              (t) => OrderingTerm.asc(t.deadlineAtUtcMs),
+            ]))
+            .get();
+    if (taskRows.isEmpty) return const [];
+
+    final reminderRows = await (select(
+      reminders,
+    )..orderBy([(r) => OrderingTerm.asc(r.triggerAtUtcMs)])).get();
+    final sourceLinkRows = await select(taskSources).get();
+    final assetRows = await select(sourceAssets).get();
+
+    final assetById = {for (final a in assetRows) a.id: a};
+    final remindersByTask = <String, List<ReminderRow>>{};
+    for (final r in reminderRows) {
+      remindersByTask.putIfAbsent(r.taskId, () => []).add(r);
+    }
+
+    final sourcesByTask = <String, List<TaskSourceLink>>{};
+    for (final link in sourceLinkRows) {
+      final asset = assetById[link.sourceAssetId];
+      if (asset != null) {
+        sourcesByTask
+            .putIfAbsent(link.taskId, () => [])
+            .add(TaskSourceLink(asset: asset, evidenceText: link.evidenceText));
+      }
+    }
+
+    return taskRows
+        .map(
+          (row) => TaskItem(
+            row: row,
+            reminders: remindersByTask[row.id] ?? const [],
+            sources: sourcesByTask[row.id] ?? const [],
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<TaskItem?> getTaskById(String taskId) async {
+    final row = await (select(
+      tasks,
+    )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+    if (row == null) return null;
+
+    final taskReminders =
+        await (select(reminders)
+              ..where((r) => r.taskId.equals(taskId))
+              ..orderBy([(r) => OrderingTerm.asc(r.triggerAtUtcMs)])).get();
+    final links = await (select(
+      taskSources,
+    )..where((s) => s.taskId.equals(taskId))).get();
+
+    final sourceLinks = <TaskSourceLink>[];
+    for (final link in links) {
+      final asset = await (select(
+        sourceAssets,
+      )..where((a) => a.id.equals(link.sourceAssetId))).getSingleOrNull();
+      if (asset != null) {
+        sourceLinks.add(
+          TaskSourceLink(asset: asset, evidenceText: link.evidenceText),
+        );
+      }
+    }
+
+    return TaskItem(row: row, reminders: taskReminders, sources: sourceLinks);
+  }
+
+  Future<void> upsertSourceAsset({
+    required String id,
+    required String privatePath,
+    required String sourceType,
+    required String originalSha256,
+    required String mimeType,
+    required int fileSizeBytes,
+    int? width,
+    int? height,
+  }) async {
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await into(sourceAssets).insertOnConflictUpdate(
+      SourceAssetsCompanion.insert(
+        id: id,
+        privatePath: privatePath,
+        sourceType: sourceType,
+        originalSha256: originalSha256,
+        mimeType: mimeType,
+        width: Value(width),
+        height: Value(height),
+        fileSizeBytes: fileSizeBytes,
+        createdAtUtcMs: nowMs,
+      ),
+    );
+  }
+
+  Future<List<SourceAssetRow>> getAllSourceAssets({int? limit}) async {
+    final query = select(sourceAssets)
+      ..orderBy([(a) => OrderingTerm.desc(a.createdAtUtcMs)]);
+    if (limit != null) {
+      query.limit(limit);
+    }
+    return query.get();
+  }
+
+  Future<Set<String>> getReferencedSourceAssetIds() async {
+    final links = await select(taskSources).get();
+    return links.map((l) => l.sourceAssetId).toSet();
+  }
+
+  Future<List<String>> pruneOrphanSourceAssets() {
+    return transaction(() async {
+      final links = await select(taskSources).get();
+      final referenced = links.map((l) => l.sourceAssetId).toSet();
+      final allAssets = await select(sourceAssets).get();
+      final deletedPaths = <String>[];
+      for (final asset in allAssets) {
+        if (!referenced.contains(asset.id)) {
+          await (delete(sourceAssets)..where((a) => a.id.equals(asset.id))).go();
+          deletedPaths.add(asset.privatePath);
+        }
+      }
+      return deletedPaths;
+    });
+  }
+
+  Future<List<int>> createTask({
+    required String taskId,
+    required String title,
+    String? courseName,
+    String? description,
+    required int startAtUtcMs,
+    required String startZoneId,
+    required String startTimeOrigin,
+    required int deadlineAtUtcMs,
+    required String deadlineZoneId,
+    String? deadlineOriginalText,
+    TaskQuadrant? quadrant,
+    required List<int> reminderOffsetsMinutes,
+    required bool remindersEnabled,
+    String? sourceAssetId,
+    String? evidenceText,
+  }) {
+    return transaction(() async {
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      const initialRevision = 1;
+
+      await into(tasks).insert(
+        TasksCompanion.insert(
+          id: taskId,
+          title: title.trim(),
+          courseName: Value(
+            courseName?.trim().isEmpty == true ? null : courseName?.trim(),
+          ),
+          description: Value(
+            description?.trim().isEmpty == true ? null : description?.trim(),
+          ),
+          startAtUtcMs: startAtUtcMs,
+          startZoneId: startZoneId,
+          startTimeOrigin: startTimeOrigin,
+          deadlineAtUtcMs: deadlineAtUtcMs,
+          deadlineZoneId: deadlineZoneId,
+          deadlineOriginalText: Value(deadlineOriginalText),
+          quadrant: Value(quadrant?.code),
+          createdAtUtcMs: nowMs,
+          updatedAtUtcMs: nowMs,
+        ),
+      );
+
+      if (sourceAssetId != null) {
+        await into(taskSources).insertOnConflictUpdate(
+          TaskSourcesCompanion.insert(
+            taskId: taskId,
+            sourceAssetId: sourceAssetId,
+            evidenceText: Value(evidenceText),
+          ),
+        );
+      }
+
+      if (!remindersEnabled) return const <int>[];
+
+      final planned = ReminderPlanner.planForDeadline(
+        deadlineAtUtcMs: deadlineAtUtcMs,
+        offsetMinutesList: reminderOffsetsMinutes,
+        nowUtcMs: nowMs,
+      );
+
+      final scheduledIds = <int>[];
+      for (final node in planned) {
+        final notifId = await allocateNextPlatformNotificationId();
+        scheduledIds.add(notifId);
+        await into(reminders).insert(
+          RemindersCompanion.insert(
+            taskId: taskId,
+            platformNotificationId: notifId,
+            offsetMinutes: node.offsetMinutes,
+            triggerAtUtcMs: node.triggerAtUtcMs,
+            scheduleRevision: initialRevision,
+          ),
+        );
+        await into(nativeReminderProjection).insert(
+          NativeReminderProjectionCompanion.insert(
+            platformNotificationId: Value(notifId),
+            taskId: taskId,
+            scheduleRevision: initialRevision,
+            triggerAtUtcMs: node.triggerAtUtcMs,
+            active: const Value(true),
+            isCompleted: const Value(false),
+            titleSnapshot: title.trim(),
+            bodySnapshot: ReminderPlanner.formatOffsetLabel(node.offsetMinutes),
+            projectionVersion: const Value(currentProjectionVersion),
+          ),
+        );
+        await into(scheduleOutbox).insert(
+          ScheduleOutboxCompanion.insert(
+            commandKey: 'UPSERT:$notifId:r$initialRevision',
+            operation: 'UPSERT',
+            platformNotificationId: notifId,
+            scheduleRevision: initialRevision,
+            payloadJson: jsonEncode({
+              'taskId': taskId,
+              'triggerAtUtcMs': node.triggerAtUtcMs,
+            }),
+            createdAtUtcMs: nowMs,
+            updatedAtUtcMs: nowMs,
+          ),
+        );
+      }
+      return scheduledIds;
+    });
+  }
+
+  Future<List<int>> updateTask({
+    required String taskId,
+    required String title,
+    String? courseName,
+    String? description,
+    required int startAtUtcMs,
+    required String startZoneId,
+    required String startTimeOrigin,
+    required int deadlineAtUtcMs,
+    required String deadlineZoneId,
+    TaskQuadrant? quadrant,
+    required List<int> reminderOffsetsMinutes,
+    required bool remindersEnabled,
+  }) {
+    return transaction(() async {
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final existing = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingle();
+      final nextRevision = existing.scheduleRevision + 1;
+
+      final oldReminders = await (select(
+        reminders,
+      )..where((r) => r.taskId.equals(taskId))).get();
+      final oldProjections = await (select(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).get();
+
+      final cancelledIds = <int>{
+        ...oldReminders.map((r) => r.platformNotificationId),
+        ...oldProjections.map((p) => p.platformNotificationId),
+      }.toList();
+
+      for (final oldId in cancelledIds) {
+        await into(scheduleOutbox).insertOnConflictUpdate(
+          ScheduleOutboxCompanion.insert(
+            commandKey: 'CANCEL:$oldId:r$nextRevision',
+            operation: 'CANCEL',
+            platformNotificationId: oldId,
+            scheduleRevision: nextRevision,
+            payloadJson: jsonEncode({'taskId': taskId}),
+            createdAtUtcMs: nowMs,
+            updatedAtUtcMs: nowMs,
+          ),
+        );
+      }
+
+      await (delete(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).go();
+      await (delete(reminders)..where((r) => r.taskId.equals(taskId))).go();
+
+      await (update(tasks)..where((t) => t.id.equals(taskId))).write(
+        TasksCompanion(
+          title: Value(title.trim()),
+          courseName: Value(
+            courseName?.trim().isEmpty == true ? null : courseName?.trim(),
+          ),
+          description: Value(
+            description?.trim().isEmpty == true ? null : description?.trim(),
+          ),
+          startAtUtcMs: Value(startAtUtcMs),
+          startZoneId: Value(startZoneId),
+          startTimeOrigin: Value(startTimeOrigin),
+          deadlineAtUtcMs: Value(deadlineAtUtcMs),
+          deadlineZoneId: Value(deadlineZoneId),
+          quadrant: Value(quadrant?.code),
+          scheduleRevision: Value(nextRevision),
+          updatedAtUtcMs: Value(nowMs),
+        ),
+      );
+
+      if (!existing.isCompleted && remindersEnabled) {
+        final planned = ReminderPlanner.planForDeadline(
+          deadlineAtUtcMs: deadlineAtUtcMs,
+          offsetMinutesList: reminderOffsetsMinutes,
+          nowUtcMs: nowMs,
+        );
+        for (final node in planned) {
+          final notifId = await allocateNextPlatformNotificationId();
+          await into(reminders).insert(
+            RemindersCompanion.insert(
+              taskId: taskId,
+              platformNotificationId: notifId,
+              offsetMinutes: node.offsetMinutes,
+              triggerAtUtcMs: node.triggerAtUtcMs,
+              scheduleRevision: nextRevision,
+            ),
+          );
+          await into(nativeReminderProjection).insert(
+            NativeReminderProjectionCompanion.insert(
+              platformNotificationId: Value(notifId),
+              taskId: taskId,
+              scheduleRevision: nextRevision,
+              triggerAtUtcMs: node.triggerAtUtcMs,
+              active: const Value(true),
+              isCompleted: const Value(false),
+              titleSnapshot: title.trim(),
+              bodySnapshot: ReminderPlanner.formatOffsetLabel(
+                node.offsetMinutes,
+              ),
+              projectionVersion: const Value(currentProjectionVersion),
+            ),
+          );
+          await into(scheduleOutbox).insert(
+            ScheduleOutboxCompanion.insert(
+              commandKey: 'UPSERT:$notifId:r$nextRevision',
+              operation: 'UPSERT',
+              platformNotificationId: notifId,
+              scheduleRevision: nextRevision,
+              payloadJson: jsonEncode({
+                'taskId': taskId,
+                'triggerAtUtcMs': node.triggerAtUtcMs,
+              }),
+              createdAtUtcMs: nowMs,
+              updatedAtUtcMs: nowMs,
+            ),
+          );
+        }
+      }
+
+      return cancelledIds;
+    });
+  }
+
+  Future<void> updateTaskQuadrant(String taskId, TaskQuadrant? quadrant) async {
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await (update(tasks)..where((t) => t.id.equals(taskId))).write(
+      TasksCompanion(
+        quadrant: Value(quadrant?.code),
+        updatedAtUtcMs: Value(nowMs),
+      ),
+    );
+  }
+
+  Future<List<int>> setTaskCompleted(String taskId, {required bool completed}) {
+    if (completed) {
+      return markSpikeTaskCompleted(taskId);
+    }
+    return transaction(() async {
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final task = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+      if (task == null) return const <int>[];
+      final nextRevision = task.scheduleRevision + 1;
+
+      await (update(tasks)..where((t) => t.id.equals(taskId))).write(
+        TasksCompanion(
+          isCompleted: const Value(false),
+          completedAtUtcMs: const Value(null),
+          scheduleRevision: Value(nextRevision),
+          updatedAtUtcMs: Value(nowMs),
+        ),
+      );
+
+      final taskReminders = await (select(
+        reminders,
+      )..where((r) => r.taskId.equals(taskId))).get();
+      for (final rem in taskReminders) {
+        final isFuture = rem.triggerAtUtcMs > nowMs;
+        await (update(
+          reminders,
+        )..where((r) => r.id.equals(rem.id))).write(
+          RemindersCompanion(
+            enabled: Value(isFuture),
+            scheduleRevision: Value(nextRevision),
+          ),
+        );
+        await (update(
+          nativeReminderProjection,
+        )..where((p) => p.platformNotificationId.equals(rem.platformNotificationId)))
+            .write(
+              NativeReminderProjectionCompanion(
+                active: Value(isFuture),
+                isCompleted: const Value(false),
+                scheduleRevision: Value(nextRevision),
+              ),
+            );
+        if (isFuture) {
+          await into(scheduleOutbox).insertOnConflictUpdate(
+            ScheduleOutboxCompanion.insert(
+              commandKey: 'UPSERT:${rem.platformNotificationId}:r$nextRevision',
+              operation: 'UPSERT',
+              platformNotificationId: rem.platformNotificationId,
+              scheduleRevision: nextRevision,
+              payloadJson: jsonEncode({
+                'taskId': taskId,
+                'triggerAtUtcMs': rem.triggerAtUtcMs,
+              }),
+              createdAtUtcMs: nowMs,
+              updatedAtUtcMs: nowMs,
+            ),
+          );
+        }
+      }
+      return const <int>[];
+    });
+  }
+
+  Future<TaskDeleteResult> deleteTaskAndUnreferencedAssets(String taskId) {
+    return transaction(() async {
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final task = await (select(
+        tasks,
+      )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+      if (task == null) {
+        return const TaskDeleteResult(
+          cancelledNotificationIds: [],
+          orphanAssetRelativePaths: [],
+        );
+      }
+
+      final taskReminders = await (select(
+        reminders,
+      )..where((r) => r.taskId.equals(taskId))).get();
+      final projections = await (select(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).get();
+      final links = await (select(
+        taskSources,
+      )..where((l) => l.taskId.equals(taskId))).get();
+
+      final ids = <int>{
+        ...taskReminders.map((r) => r.platformNotificationId),
+        ...projections.map((p) => p.platformNotificationId),
+      }.toList();
+
+      await (update(nativeReminderProjection)
+            ..where((p) => p.taskId.equals(taskId)))
+          .write(const NativeReminderProjectionCompanion(active: Value(false)));
+
+      for (final id in ids) {
+        await into(scheduleOutbox).insertOnConflictUpdate(
+          ScheduleOutboxCompanion.insert(
+            commandKey: 'CANCEL:$id:r${task.scheduleRevision + 1}',
+            operation: 'CANCEL',
+            platformNotificationId: id,
+            scheduleRevision: task.scheduleRevision + 1,
+            payloadJson: jsonEncode({'taskId': taskId}),
+            createdAtUtcMs: nowMs,
+            updatedAtUtcMs: nowMs,
+          ),
+        );
+      }
+
+      await (delete(taskSources)..where((l) => l.taskId.equals(taskId))).go();
+      await (delete(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).go();
+      await (delete(reminders)..where((r) => r.taskId.equals(taskId))).go();
+      await (delete(tasks)..where((t) => t.id.equals(taskId))).go();
+
+      final orphanPaths = <String>[];
+      for (final link in links) {
+        final remaining = await (select(
+          taskSources,
+        )..where((l) => l.sourceAssetId.equals(link.sourceAssetId))).get();
+        if (remaining.isEmpty) {
+          final asset = await (select(
+            sourceAssets,
+          )..where((a) => a.id.equals(link.sourceAssetId))).getSingleOrNull();
+          if (asset != null) {
+            await (delete(
+              sourceAssets,
+            )..where((a) => a.id.equals(asset.id))).go();
+            orphanPaths.add(asset.privatePath);
+          }
+        }
+      }
+
+      return TaskDeleteResult(
+        cancelledNotificationIds: ids,
+        orphanAssetRelativePaths: orphanPaths,
+      );
+    });
+  }
+
+  Future<ReminderPreferences> loadReminderPreferences() async {
+    final row = await (select(
+      appSettings,
+    )..where((s) => s.key.equals(_reminderPrefsKey))).getSingleOrNull();
+    if (row == null) return const ReminderPreferences();
+    try {
+      final decoded = jsonDecode(row.value) as Map<String, dynamic>;
+      final rawOffsets = decoded['defaultOffsetsMinutes'] as List<dynamic>?;
+      final offsets =
+          rawOffsets?.map((e) => (e as num).toInt()).toList() ??
+          const [1440, 60, 30];
+      return ReminderPreferences(
+        remindersEnabled: decoded['remindersEnabled'] != false,
+        defaultOffsetsMinutes: offsets,
+        vibrationEnabled: decoded['vibrationEnabled'] != false,
+        urgentAlarmModeEnabled: decoded['urgentAlarmModeEnabled'] == true,
+      );
+    } catch (_) {
+      return const ReminderPreferences();
+    }
+  }
+
+  Future<void> saveReminderPreferences(ReminderPreferences prefs) async {
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await into(appSettings).insertOnConflictUpdate(
+      AppSettingsCompanion.insert(
+        key: _reminderPrefsKey,
+        value: jsonEncode({
+          'remindersEnabled': prefs.remindersEnabled,
+          'defaultOffsetsMinutes': prefs.defaultOffsetsMinutes,
+          'vibrationEnabled': prefs.vibrationEnabled,
+          'urgentAlarmModeEnabled': prefs.urgentAlarmModeEnabled,
+        }),
+        updatedAtUtcMs: nowMs,
+      ),
+    );
+  }
+
+  static TaskStatsSummary computeStats(
+    List<TaskItem> items, {
+    DateTime? nowUtc,
+    int trendDays = 7,
+  }) {
+    final now = nowUtc ?? DateTime.now().toUtc();
+    final nowMs = now.millisecondsSinceEpoch;
+    final nowLocal = now.toLocal();
+
+    var completedCount = 0;
+    var pendingCount = 0;
+    var dueSoonCount = 0;
+    var overdueCount = 0;
+    var duePassedTotalCount = 0;
+    var onTimeCompletedDuePassedCount = 0;
+    var unclassifiedCount = 0;
+
+    final quadrantCounts = <TaskQuadrant, int>{
+      for (final q in TaskQuadrant.values) q: 0,
+    };
+    final dailyCounts = List<int>.filled(trendDays, 0);
+
+    for (final item in items) {
+      final status = item.statusAt(now);
+      if (status == TaskDerivedStatus.completed) {
+        completedCount++;
+      } else {
+        pendingCount++;
+      }
+      if (status == TaskDerivedStatus.overdue) {
+        overdueCount++;
+      }
+      if (item.isDueSoonAt(now)) {
+        dueSoonCount++;
+      }
+
+      // 严格准时率公式：分子分母均限定于已到截止时间的任务集合，绝不超过 100%
+      if (item.row.deadlineAtUtcMs <= nowMs) {
+        duePassedTotalCount++;
+        final completedMs = item.row.completedAtUtcMs;
+        if (item.isCompleted &&
+            completedMs != null &&
+            completedMs <= item.row.deadlineAtUtcMs) {
+          onTimeCompletedDuePassedCount++;
+        }
+      }
+
+      final q = item.quadrant;
+      if (q == null) {
+        unclassifiedCount++;
+      } else {
+        quadrantCounts[q] = (quadrantCounts[q] ?? 0) + 1;
+      }
+
+      final createdLocal = DateTime.fromMillisecondsSinceEpoch(
+        item.row.createdAtUtcMs,
+        isUtc: true,
+      ).toLocal();
+      final startOfToday = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+      final startOfCreated = DateTime(
+        createdLocal.year,
+        createdLocal.month,
+        createdLocal.day,
+      );
+      final diffDays = startOfToday.difference(startOfCreated).inDays;
+      if (diffDays >= 0 && diffDays < trendDays) {
+        dailyCounts[trendDays - 1 - diffDays]++;
+      }
+    }
+
+    return TaskStatsSummary(
+      totalCount: items.length,
+      completedCount: completedCount,
+      pendingCount: pendingCount,
+      dueSoonCount: dueSoonCount,
+      overdueCount: overdueCount,
+      duePassedTotalCount: duePassedTotalCount,
+      onTimeCompletedDuePassedCount: onTimeCompletedDuePassedCount,
+      quadrantCounts: quadrantCounts,
+      unclassifiedCount: unclassifiedCount,
+      dailyCreatedCounts: dailyCounts,
+    );
   }
 }

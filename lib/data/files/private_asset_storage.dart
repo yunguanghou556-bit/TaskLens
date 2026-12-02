@@ -61,9 +61,19 @@ class PrivateAssetStorage {
     );
   }
 
+  Future<File> resolvePrivateFile(String relativePath) async {
+    final supportDir = await getApplicationSupportDirectory();
+    return File(p.join(supportDir.path, relativePath));
+  }
+
   Future<void> deletePrivateFileIfExists(File file) async {
     if (await file.exists()) {
       await file.delete();
     }
+  }
+
+  Future<void> deleteByRelativePathIfExists(String relativePath) async {
+    final file = await resolvePrivateFile(relativePath);
+    await deletePrivateFileIfExists(file);
   }
 }

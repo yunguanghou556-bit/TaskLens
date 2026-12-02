@@ -1,0 +1,177 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tasklens/data/database/app_database.dart';
+import 'package:tasklens/domain/entities/reminder_models.dart';
+import 'package:tasklens/domain/entities/task_models.dart';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:uuid/uuid.dart';
+
+final tasksStreamProvider = StreamProvider<List<TaskItem>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.watchAllTasks();
+});
+
+final reminderPreferencesProvider = FutureProvider<ReminderPreferences>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.loadReminderPreferences();
+});
+
+final permissionStateProvider = FutureProvider<ReminderPermissionState>((ref) {
+  final gateway = ref.watch(reminderGatewayProvider);
+  return gateway.getPermissionState();
+});
+
+final sourceAssetsProvider = FutureProvider<List<SourceAssetRow>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.getAllSourceAssets();
+});
+
+final referencedAssetIdsProvider = FutureProvider<Set<String>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.getReferencedSourceAssetIds();
+});
+
+final taskActionsProvider = Provider<TaskActionsController>((ref) {
+  return TaskActionsController(ref);
+});
+
+class TaskActionsController {
+  TaskActionsController(this._ref);
+
+  final Ref _ref;
+  static const Uuid _uuid = Uuid();
+
+  Future<String> createTask({
+    required String title,
+    String? courseName,
+    String? description,
+    required DateTime startAtLocal,
+    required String startTimeOrigin,
+    required DateTime deadlineAtLocal,
+    String? deadlineOriginalText,
+    TaskQuadrant? quadrant,
+    required List<int> reminderOffsetsMinutes,
+    required bool remindersEnabled,
+    String? sourceAssetId,
+    String? evidenceText,
+  }) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final taskId = _uuid.v4();
+    final zoneId = DateTime.now().timeZoneName;
+
+    await db.createTask(
+      taskId: taskId,
+      title: title,
+      courseName: courseName,
+      description: description,
+      startAtUtcMs: startAtLocal.toUtc().millisecondsSinceEpoch,
+      startZoneId: zoneId,
+      startTimeOrigin: startTimeOrigin,
+      deadlineAtUtcMs: deadlineAtLocal.toUtc().millisecondsSinceEpoch,
+      deadlineZoneId: zoneId,
+      deadlineOriginalText: deadlineOriginalText,
+      quadrant: quadrant,
+      reminderOffsetsMinutes: reminderOffsetsMinutes,
+      remindersEnabled: remindersEnabled,
+      sourceAssetId: sourceAssetId,
+      evidenceText: evidenceText,
+    );
+
+    if (remindersEnabled) {
+      await gateway.reconcile();
+    }
+    _ref.invalidate(sourceAssetsProvider);
+    _ref.invalidate(referencedAssetIdsProvider);
+    return taskId;
+  }
+
+  Future<void> updateTask({
+    required String taskId,
+    required String title,
+    String? courseName,
+    String? description,
+    required DateTime startAtLocal,
+    required String startTimeOrigin,
+    required DateTime deadlineAtLocal,
+    TaskQuadrant? quadrant,
+    required List<int> reminderOffsetsMinutes,
+    required bool remindersEnabled,
+  }) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final zoneId = DateTime.now().timeZoneName;
+
+    final cancelledIds = await db.updateTask(
+      taskId: taskId,
+      title: title,
+      courseName: courseName,
+      description: description,
+      startAtUtcMs: startAtLocal.toUtc().millisecondsSinceEpoch,
+      startZoneId: zoneId,
+      startTimeOrigin: startTimeOrigin,
+      deadlineAtUtcMs: deadlineAtLocal.toUtc().millisecondsSinceEpoch,
+      deadlineZoneId: zoneId,
+      quadrant: quadrant,
+      reminderOffsetsMinutes: reminderOffsetsMinutes,
+      remindersEnabled: remindersEnabled,
+    );
+    for (final id in cancelledIds) {
+      await gateway.cancel(id);
+    }
+    if (remindersEnabled) {
+      await gateway.reconcile();
+    }
+  }
+
+  Future<void> setCompleted(String taskId, {required bool completed}) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final cancelledIds = await db.setTaskCompleted(
+      taskId,
+      completed: completed,
+    );
+    for (final id in cancelledIds) {
+      await gateway.cancel(id);
+    }
+    if (!completed) {
+      await gateway.reconcile();
+    }
+  }
+
+  Future<void> updateQuadrant(String taskId, TaskQuadrant? quadrant) async {
+    await _ref.read(appDatabaseProvider).updateTaskQuadrant(taskId, quadrant);
+  }
+
+  Future<void> deleteTask(String taskId) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final storage = _ref.read(privateAssetStorageProvider);
+
+    final result = await db.deleteTaskAndUnreferencedAssets(taskId);
+    for (final id in result.cancelledNotificationIds) {
+      await gateway.cancel(id);
+    }
+    for (final relPath in result.orphanAssetRelativePaths) {
+      await storage.deleteByRelativePathIfExists(relPath);
+    }
+    _ref.invalidate(sourceAssetsProvider);
+    _ref.invalidate(referencedAssetIdsProvider);
+  }
+
+  Future<void> saveReminderPreferences(ReminderPreferences prefs) async {
+    await _ref.read(appDatabaseProvider).saveReminderPreferences(prefs);
+    _ref.invalidate(reminderPreferencesProvider);
+  }
+
+  Future<int> pruneOrphanImages() async {
+    final db = _ref.read(appDatabaseProvider);
+    final storage = _ref.read(privateAssetStorageProvider);
+    final paths = await db.pruneOrphanSourceAssets();
+    for (final relPath in paths) {
+      await storage.deleteByRelativePathIfExists(relPath);
+    }
+    _ref.invalidate(sourceAssetsProvider);
+    _ref.invalidate(referencedAssetIdsProvider);
+    return paths.length;
+  }
+}

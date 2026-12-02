@@ -1,0 +1,236 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tasklens/app/theme.dart';
+import 'package:tasklens/domain/entities/task_models.dart';
+import 'package:tasklens/domain/services/reminder_planner.dart';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:tasklens/features/tasks/task_providers.dart';
+
+class ReminderSettingsPage extends ConsumerStatefulWidget {
+  const ReminderSettingsPage({super.key});
+
+  @override
+  ConsumerState<ReminderSettingsPage> createState() =>
+      _ReminderSettingsPageState();
+}
+
+class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
+  static const List<int> _presetOffsets = [1440, 60, 30];
+
+  ReminderPreferences? _prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final loaded = await ref.read(reminderPreferencesProvider.future);
+    if (!mounted) return;
+    setState(() {
+      _prefs = loaded;
+    });
+  }
+
+  Future<void> _save(ReminderPreferences next) async {
+    setState(() {
+      _prefs = next;
+    });
+    await ref.read(taskActionsProvider).saveReminderPreferences(next);
+  }
+
+  Future<void> _addCustomOffsetDialog() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final controller = TextEditingController();
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('添加自定义提醒节点'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: '提前分钟数',
+            hintText: '例如：120（代表提前 2 小时）',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = int.tryParse(controller.text.trim());
+              if (val != null && val > 0 && val <= 43200) {
+                Navigator.of(context).pop(val);
+              }
+            },
+            child: const Text('添加'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (minutes != null) {
+      final updated = <int>{...prefs.defaultOffsetsMinutes, minutes}.toList()
+        ..sort((a, b) => b.compareTo(a));
+      await _save(prefs.copyWith(defaultOffsetsMinutes: updated));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = _prefs;
+    final permAsync = ref.watch(permissionStateProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('提醒设置')),
+      body: SafeArea(
+        child: prefs == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  Card(
+                    child: SwitchListTile(
+                      title: const Text(
+                        '任务提醒',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text('在截止前按节点发送本地通知提醒'),
+                      value: prefs.remindersEnabled,
+                      onChanged: (val) =>
+                          _save(prefs.copyWith(remindersEnabled: val)),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    '默认提醒节点',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: Column(
+                      children: [
+                        ..._presetOffsets.map((offset) {
+                          final checked = prefs.defaultOffsetsMinutes.contains(
+                            offset,
+                          );
+                          return CheckboxListTile(
+                            title: Text(
+                              ReminderPlanner.formatOffsetLabel(offset),
+                            ),
+                            subtitle: Text('截止前 $offset 分钟'),
+                            activeColor: TaskLensColors.brandPurple,
+                            value: checked,
+                            onChanged: (val) {
+                              final set = {...prefs.defaultOffsetsMinutes};
+                              if (val == true) {
+                                set.add(offset);
+                              } else {
+                                set.remove(offset);
+                              }
+                              final sorted = set.toList()
+                                ..sort((a, b) => b.compareTo(a));
+                              _save(
+                                prefs.copyWith(defaultOffsetsMinutes: sorted),
+                              );
+                            },
+                          );
+                        }),
+                        ...prefs.defaultOffsetsMinutes
+                            .where((o) => !_presetOffsets.contains(o))
+                            .map(
+                              (custom) => ListTile(
+                                leading: const Icon(
+                                  Icons.schedule_rounded,
+                                  color: TaskLensColors.brandPurple,
+                                ),
+                                title: Text(
+                                  ReminderPlanner.formatOffsetLabel(custom),
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () {
+                                    final next = prefs.defaultOffsetsMinutes
+                                        .where((e) => e != custom)
+                                        .toList();
+                                    _save(
+                                      prefs.copyWith(
+                                        defaultOffsetsMinutes: next,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(
+                            Icons.add_alarm_rounded,
+                            color: TaskLensColors.brandPurple,
+                          ),
+                          title: const Text('自定义提醒'),
+                          subtitle: const Text('添加更多提前提醒分钟数'),
+                          trailing: const Icon(Icons.add),
+                          onTap: _addCustomOffsetDialog,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    '提醒方式与系统渠道',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.music_note_outlined),
+                          title: const Text('提醒声音与横幅'),
+                          subtitle: permAsync.when(
+                            data: (p) => Text(
+                              '渠道 ${p.channelId} · 声音=${p.channelHasSound ? "开启" : "静音"} · 震动=${p.channelVibrationEnabled ? "开启" : "关闭"}',
+                            ),
+                            loading: () => const Text('正在读取系统渠道状态...'),
+                            error: (_, __) => const Text('点击进入系统通知渠道设置'),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => ref
+                              .read(reminderGatewayProvider)
+                              .openNotificationChannelSettings(),
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.vibration_rounded),
+                          title: const Text('震动'),
+                          subtitle: const Text('本地偏好记录（最终受系统通知渠道控制）'),
+                          value: prefs.vibrationEnabled,
+                          onChanged: (val) =>
+                              _save(prefs.copyWith(vibrationEnabled: val)),
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.alarm_rounded),
+                          title: const Text('高优先级强闹钟偏好（M2 预览开关）'),
+                          subtitle: const Text(
+                            '已记录偏好；独立 USAGE_ALARM 强闹钟渠道将在 M2 完整接入',
+                          ),
+                          value: prefs.urgentAlarmModeEnabled,
+                          onChanged: (val) =>
+                              _save(prefs.copyWith(urgentAlarmModeEnabled: val)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}

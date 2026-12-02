@@ -1,0 +1,169 @@
+import 'dart:io';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tasklens/app/app.dart';
+import 'package:tasklens/app/router.dart';
+import 'package:tasklens/data/database/app_database.dart';
+import 'package:tasklens/domain/entities/ocr_models.dart';
+import 'package:tasklens/domain/entities/reminder_models.dart';
+import 'package:tasklens/domain/repositories/reminder_gateway.dart';
+import 'package:tasklens/domain/services/ocr_engine.dart';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
+
+class _TestReminderGateway implements ReminderGateway {
+  final List<int> cancelled = [];
+  int reconcileCalls = 0;
+  void Function(String taskId)? deepLinkHandler;
+
+  @override
+  Future<void> cancel(int platformNotificationId) async {
+    cancelled.add(platformNotificationId);
+  }
+
+  @override
+  Future<String?> consumeInitialDeepLinkTaskId() async => null;
+
+  @override
+  Future<String> getDatabaseCanonicalPath() async =>
+      '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
+
+  @override
+  Future<ReminderPermissionState> getPermissionState() async {
+    return const ReminderPermissionState(
+      notificationsEnabled: true,
+      postNotificationsGranted: true,
+      exactAlarmAllowed: true,
+      channelId: 'task_deadline_reminders',
+      channelExists: true,
+      channelImportance: 4,
+      channelHasSound: true,
+      channelVibrationEnabled: true,
+      sdkInt: 36,
+    );
+  }
+
+  @override
+  Future<bool> openAppNotificationSettings() async => true;
+
+  @override
+  Future<void> openNotificationChannelSettings() async {}
+
+  @override
+  Future<NativeProjectionReadSnapshot> readProjectionForSpike(
+    int platformNotificationId,
+  ) async {
+    return const NativeProjectionReadSnapshot(status: 'not_found');
+  }
+
+  @override
+  Future<ReconcileResult> reconcile() async {
+    reconcileCalls++;
+    return const ReconcileResult(
+      totalActiveFuture: 0,
+      scheduledCount: 0,
+      exactCount: 0,
+      inexactCount: 0,
+      failedCount: 0,
+      status: 'ok',
+    );
+  }
+
+  @override
+  Future<void> requestExactAlarmAccess() async {}
+
+  @override
+  Future<NotificationPermissionRequestResult>
+  requestNotificationPermission() async {
+    return const NotificationPermissionRequestResult(
+      outcome: NotificationPermissionOutcome.alreadyGranted,
+      granted: true,
+      notificationsEnabled: true,
+      openedSettings: false,
+    );
+  }
+
+  @override
+  void setDeepLinkHandler(void Function(String taskId)? handler) {
+    deepLinkHandler = handler;
+  }
+
+  @override
+  Future<ScheduleResult> upsert(ReminderSchedule schedule) async {
+    return const ScheduleResult(status: ScheduleStatus.exactScheduled);
+  }
+}
+
+class _TestOcrEngine implements OcrEngine {
+  @override
+  Future<List<OcrStageDiagnostic>> diagnoseStages(File imageFile) async =>
+      const [];
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<OcrDocument> recognize(File imageFile) async {
+    return const OcrDocument(
+      fullText: '数电实验报告\n截止时间 2026-12-20 23:59',
+      blocks: [],
+      durationMs: 25,
+      engineId: 'test_ocr',
+    );
+  }
+}
+
+void main() {
+  testWidgets(
+    'renders 5-tab navigation, empty dashboard, and navigates across all tabs',
+    (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final gateway = _TestReminderGateway();
+      addTearDown(() async {
+        await db.close();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (retryCount, error) => null,
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            databaseCanonicalPathProvider.overrideWithValue(
+              '/data/user/0/com.tasklens.app/databases/tasklens.sqlite',
+            ),
+            reminderGatewayProvider.overrideWithValue(gateway),
+            ocrEngineProvider.overrideWithValue(_TestOcrEngine()),
+            initialDeepLinkTaskIdProvider.overrideWithValue(null),
+          ],
+          child: const TaskLensApp(),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('TaskLens'), findsOneWidget);
+      expect(find.text('上传任务截图'), findsOneWidget);
+      expect(find.text('手动创建任务'), findsOneWidget);
+      expect(find.text('当前暂无待办任务'), findsOneWidget);
+
+      await tester.tap(find.text('任务'));
+      await tester.pumpAndSettle();
+      expect(find.text('搜索任务名称或课程...'), findsOneWidget);
+
+      await tester.tap(find.text('四象限'));
+      await tester.pumpAndSettle();
+      expect(find.text('重要且紧急'), findsOneWidget);
+      expect(find.text('未分类任务 (0)'), findsOneWidget);
+
+      await tester.tap(find.text('统计'));
+      await tester.pumpAndSettle();
+      expect(find.text('任务趋势'), findsOneWidget);
+      expect(find.text('四象限分布'), findsOneWidget);
+
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('提醒设置'), findsOneWidget);
+      expect(find.text('隐私与权限'), findsOneWidget);
+    },
+  );
+}
