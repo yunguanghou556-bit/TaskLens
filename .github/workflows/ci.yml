@@ -108,6 +108,14 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
+      - name: Audit Release Runtime Classpath (ML Kit Dependencies)
+        working-directory: android
+        run: |
+          mkdir -p ../reports
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath \
+            | grep -E "mlkit|text-recognition|ucrop|androidx\.core" \
+            | tee ../reports/mlkit-dependencies.txt || true
+
       - name: Audit Merged AndroidManifest.xml (Permissions & Backup Rules)
         run: |
           mkdir -p reports
@@ -159,6 +167,7 @@ jobs:
           path: |
             reports/16kb-alignment-report.txt
             reports/merged-manifest-audit.txt
+            reports/mlkit-dependencies.txt
             pubspec.lock
           retention-days: 30
 
