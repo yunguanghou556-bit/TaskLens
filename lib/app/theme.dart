@@ -75,10 +75,7 @@ class TaskLensTheme {
               color: TaskLensColors.brandPurple,
             );
           }
-          return TextStyle(
-            fontSize: 12,
-            color: colorScheme.onSurfaceVariant,
-          );
+          return TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant);
         }),
       ),
       inputDecorationTheme: InputDecorationTheme(

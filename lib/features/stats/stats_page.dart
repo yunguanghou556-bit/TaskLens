@@ -25,10 +25,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '统计',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: const Text('统计', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: SafeArea(
         child: tasksAsync.when(
@@ -290,9 +287,7 @@ class _LegendRow extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 12)),
-          ),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
           Text(
             '$count (${pct.toStringAsFixed(0)}%)',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -351,11 +346,7 @@ class _TrendLinePainter extends CustomPainter {
     final dotFill = Paint()..color = lineColor;
     for (final pt in points) {
       canvas.drawCircle(pt, 4, dotFill);
-      canvas.drawCircle(
-        pt,
-        2,
-        Paint()..color = Colors.white,
-      );
+      canvas.drawCircle(pt, 2, Paint()..color = Colors.white);
     }
   }
 

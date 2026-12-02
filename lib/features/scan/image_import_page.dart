@@ -157,9 +157,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     final storage = ref.read(privateAssetStorageProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_activeOcrFile == null ? '上传任务截图' : '裁剪与调整'),
-      ),
+      appBar: AppBar(title: Text(_activeOcrFile == null ? '上传任务截图' : '裁剪与调整')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

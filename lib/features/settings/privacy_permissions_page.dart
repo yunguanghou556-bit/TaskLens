@@ -13,8 +13,8 @@ class PrivacyPermissionsPage extends ConsumerStatefulWidget {
       _PrivacyPermissionsPageState();
 }
 
-class _PrivacyPermissionsPageState
-    extends ConsumerState<PrivacyPermissionsPage> with WidgetsBindingObserver {
+class _PrivacyPermissionsPageState extends ConsumerState<PrivacyPermissionsPage>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
@@ -90,7 +90,8 @@ class _PrivacyPermissionsPageState
                           child: const Text('申请/检查通知权限'),
                         ),
                         OutlinedButton(
-                          onPressed: () => gateway.openAppNotificationSettings(),
+                          onPressed: () =>
+                              gateway.openAppNotificationSettings(),
                           child: const Text('应用通知总设置'),
                         ),
                         OutlinedButton(

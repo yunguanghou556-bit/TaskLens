@@ -32,10 +32,7 @@ enum TaskDerivedStatus {
 }
 
 class TaskSourceLink {
-  const TaskSourceLink({
-    required this.asset,
-    this.evidenceText,
-  });
+  const TaskSourceLink({required this.asset, this.evidenceText});
 
   final SourceAssetRow asset;
   final String? evidenceText;
@@ -59,13 +56,15 @@ class TaskItem {
   bool get isCompleted => row.isCompleted;
   TaskQuadrant? get quadrant => TaskQuadrant.fromCode(row.quadrant);
 
-  DateTime get startAtLocal =>
-      DateTime.fromMillisecondsSinceEpoch(row.startAtUtcMs, isUtc: true)
-          .toLocal();
+  DateTime get startAtLocal => DateTime.fromMillisecondsSinceEpoch(
+    row.startAtUtcMs,
+    isUtc: true,
+  ).toLocal();
 
-  DateTime get deadlineAtLocal =>
-      DateTime.fromMillisecondsSinceEpoch(row.deadlineAtUtcMs, isUtc: true)
-          .toLocal();
+  DateTime get deadlineAtLocal => DateTime.fromMillisecondsSinceEpoch(
+    row.deadlineAtUtcMs,
+    isUtc: true,
+  ).toLocal();
 
   TaskDerivedStatus statusAt(DateTime nowUtc) {
     if (row.isCompleted) return TaskDerivedStatus.completed;
@@ -75,7 +74,10 @@ class TaskItem {
     return TaskDerivedStatus.inProgress;
   }
 
-  bool isDueSoonAt(DateTime nowUtc, {Duration window = const Duration(hours: 48)}) {
+  bool isDueSoonAt(
+    DateTime nowUtc, {
+    Duration window = const Duration(hours: 48),
+  }) {
     if (row.isCompleted) return false;
     final nowMs = nowUtc.millisecondsSinceEpoch;
     final limitMs = nowUtc.add(window).millisecondsSinceEpoch;

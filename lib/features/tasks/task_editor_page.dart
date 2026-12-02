@@ -63,11 +63,9 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       _deadlineAt = existing.deadlineAtLocal;
       _quadrant = existing.quadrant;
       if (existing.reminders.isNotEmpty) {
-        _reminderOffsets = existing.reminders
-            .map((r) => r.offsetMinutes)
-            .toSet()
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
+        _reminderOffsets =
+            existing.reminders.map((r) => r.offsetMinutes).toSet().toList()
+              ..sort((a, b) => b.compareTo(a));
       }
     } else if (draft != null) {
       _titleController.text = draft.titleCandidate.value ?? '';
@@ -204,9 +202,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          isEdit ? '编辑任务' : (isOcrConfirm ? '识别结果确认' : '手动创建任务'),
-        ),
+        title: Text(isEdit ? '编辑任务' : (isOcrConfirm ? '识别结果确认' : '手动创建任务')),
       ),
       body: SafeArea(
         child: Column(
@@ -443,9 +439,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                   TextField(
                     controller: _descController,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: '任务描述或备注（可选）',
-                    ),
+                    decoration: const InputDecoration(labelText: '任务描述或备注（可选）'),
                   ),
                   if (draft != null && draft.rawFullText.isNotEmpty) ...[
                     const SizedBox(height: 12),
@@ -457,7 +451,9 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                       ),
-                      label: Text(_showRawOcr ? '收起 OCR 识别原文' : '展开核对 OCR 识别原文'),
+                      label: Text(
+                        _showRawOcr ? '收起 OCR 识别原文' : '展开核对 OCR 识别原文',
+                      ),
                     ),
                     if (_showRawOcr)
                       Card(

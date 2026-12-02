@@ -36,10 +36,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '任务',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: const Text('任务', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
             tooltip: '上传截图识别',
@@ -177,7 +174,10 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      _buildChip(TaskFilterTab.all, '全部(${counts[TaskFilterTab.all]})'),
+                      _buildChip(
+                        TaskFilterTab.all,
+                        '全部(${counts[TaskFilterTab.all]})',
+                      ),
                       _buildChip(
                         TaskFilterTab.inProgress,
                         '进行中(${counts[TaskFilterTab.inProgress]})',

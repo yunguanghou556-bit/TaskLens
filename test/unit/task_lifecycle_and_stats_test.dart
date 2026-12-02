@@ -27,7 +27,9 @@ void main() {
       );
 
       final nowUtc = DateTime.now().toUtc();
-      final deadlineMs = nowUtc.add(const Duration(days: 3)).millisecondsSinceEpoch;
+      final deadlineMs = nowUtc
+          .add(const Duration(days: 3))
+          .millisecondsSinceEpoch;
       final startMs = nowUtc.millisecondsSinceEpoch;
 
       final scheduledIds = await db.createTask(
@@ -65,44 +67,55 @@ void main() {
     },
   );
 
-  test('computeStats keeps onTimeRatePercent <= 100 even with early completions', () async {
-    final nowUtc = DateTime(2026, 12, 10, 12, 0).toUtc();
+  test(
+    'computeStats keeps onTimeRatePercent <= 100 even with early completions',
+    () async {
+      final nowUtc = DateTime(2026, 12, 10, 12, 0).toUtc();
 
-    // Task 1: future deadline, already completed early
-    await db.createTask(
-      taskId: 't-early',
-      title: '提前完成任务',
-      startAtUtcMs: nowUtc.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
-      startZoneId: 'UTC',
-      startTimeOrigin: 'user',
-      deadlineAtUtcMs: nowUtc.add(const Duration(days: 2)).millisecondsSinceEpoch,
-      deadlineZoneId: 'UTC',
-      reminderOffsetsMinutes: const [],
-      remindersEnabled: false,
-    );
-    await db.setTaskCompleted('t-early', completed: true);
+      // Task 1: future deadline, already completed early
+      await db.createTask(
+        taskId: 't-early',
+        title: '提前完成任务',
+        startAtUtcMs: nowUtc
+            .subtract(const Duration(days: 2))
+            .millisecondsSinceEpoch,
+        startZoneId: 'UTC',
+        startTimeOrigin: 'user',
+        deadlineAtUtcMs: nowUtc
+            .add(const Duration(days: 2))
+            .millisecondsSinceEpoch,
+        deadlineZoneId: 'UTC',
+        reminderOffsetsMinutes: const [],
+        remindersEnabled: false,
+      );
+      await db.setTaskCompleted('t-early', completed: true);
 
-    // Task 2: past deadline, not completed (overdue)
-    await db.createTask(
-      taskId: 't-overdue',
-      title: '已逾期任务',
-      startAtUtcMs: nowUtc.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
-      startZoneId: 'UTC',
-      startTimeOrigin: 'user',
-      deadlineAtUtcMs: nowUtc.subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
-      deadlineZoneId: 'UTC',
-      reminderOffsetsMinutes: const [],
-      remindersEnabled: false,
-    );
+      // Task 2: past deadline, not completed (overdue)
+      await db.createTask(
+        taskId: 't-overdue',
+        title: '已逾期任务',
+        startAtUtcMs: nowUtc
+            .subtract(const Duration(days: 3))
+            .millisecondsSinceEpoch,
+        startZoneId: 'UTC',
+        startTimeOrigin: 'user',
+        deadlineAtUtcMs: nowUtc
+            .subtract(const Duration(hours: 2))
+            .millisecondsSinceEpoch,
+        deadlineZoneId: 'UTC',
+        reminderOffsetsMinutes: const [],
+        remindersEnabled: false,
+      );
 
-    final all = await db.getAllTasks();
-    final stats = AppDatabase.computeStats(all, nowUtc: nowUtc);
+      final all = await db.getAllTasks();
+      final stats = AppDatabase.computeStats(all, nowUtc: nowUtc);
 
-    expect(stats.totalCount, 2);
-    expect(stats.completedCount, 1);
-    expect(stats.overdueCount, 1);
-    expect(stats.duePassedTotalCount, 1);
-    expect(stats.onTimeCompletedDuePassedCount, 0);
-    expect(stats.onTimeRatePercent, 0.0);
-  });
+      expect(stats.totalCount, 2);
+      expect(stats.completedCount, 1);
+      expect(stats.overdueCount, 1);
+      expect(stats.duePassedTotalCount, 1);
+      expect(stats.onTimeCompletedDuePassedCount, 0);
+      expect(stats.onTimeRatePercent, 0.0);
+    },
+  );
 }

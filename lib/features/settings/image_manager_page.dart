@@ -27,9 +27,7 @@ class ImageManagerPage extends ConsumerWidget {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    count == 0
-                        ? '没有未关联任务的孤立截图'
-                        : '已清理 $count 张未关联任务的私有截图',
+                    count == 0 ? '没有未关联任务的孤立截图' : '已清理 $count 张未关联任务的私有截图',
                   ),
                 ),
               );

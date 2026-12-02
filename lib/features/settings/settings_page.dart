@@ -16,10 +16,7 @@ class SettingsPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '设置',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: SafeArea(
         child: ListView(
@@ -125,10 +122,7 @@ class SettingsPage extends ConsumerWidget {
           children: [
             Text('当前本地任务总数：$tasksCount'),
             const SizedBox(height: 8),
-            Text(
-              '数据库路径：\n$dbPath',
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text('数据库路径：\n$dbPath', style: const TextStyle(fontSize: 12)),
             const SizedBox(height: 12),
             const Text(
               '说明：所有任务均以本地 SQLite 为单一事实源且禁用系统云备份。导入/导出本地加密备份功能将于后续版本开放。',

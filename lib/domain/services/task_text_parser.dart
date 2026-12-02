@@ -212,8 +212,7 @@ class TaskTextParser {
 
       var score = 0;
       if (_titleKeywords.any(line.contains)) score += 10;
-      if (!_isoDateTimeRegex.hasMatch(line) &&
-          !_monthDayRegex.hasMatch(line)) {
+      if (!_isoDateTimeRegex.hasMatch(line) && !_monthDayRegex.hasMatch(line)) {
         score += 4;
       }
       if (line.length >= 4 && line.length <= 28) score += 3;

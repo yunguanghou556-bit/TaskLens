@@ -490,7 +490,8 @@ class AppDatabase extends _$AppDatabase {
     final taskReminders =
         await (select(reminders)
               ..where((r) => r.taskId.equals(taskId))
-              ..orderBy([(r) => OrderingTerm.asc(r.triggerAtUtcMs)])).get();
+              ..orderBy([(r) => OrderingTerm.asc(r.triggerAtUtcMs)]))
+            .get();
     final links = await (select(
       taskSources,
     )..where((s) => s.taskId.equals(taskId))).get();
@@ -558,7 +559,9 @@ class AppDatabase extends _$AppDatabase {
       final deletedPaths = <String>[];
       for (final asset in allAssets) {
         if (!referenced.contains(asset.id)) {
-          await (delete(sourceAssets)..where((a) => a.id.equals(asset.id))).go();
+          await (delete(
+            sourceAssets,
+          )..where((a) => a.id.equals(asset.id))).go();
           deletedPaths.add(asset.privatePath);
         }
       }
@@ -833,17 +836,16 @@ class AppDatabase extends _$AppDatabase {
       )..where((r) => r.taskId.equals(taskId))).get();
       for (final rem in taskReminders) {
         final isFuture = rem.triggerAtUtcMs > nowMs;
-        await (update(
-          reminders,
-        )..where((r) => r.id.equals(rem.id))).write(
+        await (update(reminders)..where((r) => r.id.equals(rem.id))).write(
           RemindersCompanion(
             enabled: Value(isFuture),
             scheduleRevision: Value(nextRevision),
           ),
         );
-        await (update(
-          nativeReminderProjection,
-        )..where((p) => p.platformNotificationId.equals(rem.platformNotificationId)))
+        await (update(nativeReminderProjection)..where(
+              (p) =>
+                  p.platformNotificationId.equals(rem.platformNotificationId),
+            ))
             .write(
               NativeReminderProjectionCompanion(
                 active: Value(isFuture),
@@ -1046,7 +1048,11 @@ class AppDatabase extends _$AppDatabase {
         item.row.createdAtUtcMs,
         isUtc: true,
       ).toLocal();
-      final startOfToday = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+      final startOfToday = DateTime(
+        nowLocal.year,
+        nowLocal.month,
+        nowLocal.day,
+      );
       final startOfCreated = DateTime(
         createdLocal.year,
         createdLocal.month,

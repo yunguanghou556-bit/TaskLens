@@ -26,7 +26,8 @@ class DeepLinkTaskPage extends StatelessWidget {
               SelectableText('传递的 taskId: $taskId'),
               const SizedBox(height: 24),
               FilledButton.icon(
-                onPressed: () => context.go('/task/${Uri.encodeComponent(taskId)}'),
+                onPressed: () =>
+                    context.go('/task/${Uri.encodeComponent(taskId)}'),
                 icon: const Icon(Icons.open_in_new),
                 label: const Text('查看任务详情'),
               ),

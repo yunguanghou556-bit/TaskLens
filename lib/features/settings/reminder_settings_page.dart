@@ -222,8 +222,9 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                             '已记录偏好；独立 USAGE_ALARM 强闹钟渠道将在 M2 完整接入',
                           ),
                           value: prefs.urgentAlarmModeEnabled,
-                          onChanged: (val) =>
-                              _save(prefs.copyWith(urgentAlarmModeEnabled: val)),
+                          onChanged: (val) => _save(
+                            prefs.copyWith(urgentAlarmModeEnabled: val),
+                          ),
                         ),
                       ],
                     ),

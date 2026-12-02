@@ -15,10 +15,7 @@ class QuadrantsPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '四象限',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: const Text('四象限', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
             tooltip: '手动新建任务',
