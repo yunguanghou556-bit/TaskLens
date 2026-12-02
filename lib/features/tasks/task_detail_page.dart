@@ -129,8 +129,7 @@ class TaskDetailPage extends ConsumerWidget {
                                     : task.reminders
                                           .map(
                                             (r) =>
-                                                ReminderPlanner
-                                                    .formatOffsetSecondsLabel(
+                                                ReminderPlanner.formatOffsetSecondsLabel(
                                                   task.reminderOffsetSecondsFor(
                                                     r,
                                                   ),

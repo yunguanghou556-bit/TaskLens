@@ -1017,8 +1017,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Stream<int?> watchStatsResetAtUtcMs() {
-    return (select(appSettings)
-          ..where((s) => s.key.equals(_statsResetAtKey)))
+    return (select(appSettings)..where((s) => s.key.equals(_statsResetAtKey)))
         .watchSingleOrNull()
         .map((row) => row == null ? null : int.tryParse(row.value));
   }

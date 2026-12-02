@@ -13,11 +13,7 @@ final tasksStreamProvider = StreamProvider<List<TaskItem>>((ref) {
 
 final liveNowProvider = StreamProvider<DateTime>((ref) {
   final hasPending =
-      ref
-          .watch(tasksStreamProvider)
-          .value
-          ?.any((t) => !t.isCompleted) ??
-      false;
+      ref.watch(tasksStreamProvider).value?.any((t) => !t.isCompleted) ?? false;
   final controller = StreamController<DateTime>();
   controller.add(DateTime.now());
   Timer? timer;

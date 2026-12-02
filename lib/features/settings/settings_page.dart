@@ -67,7 +67,9 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 16),
-            _VersionInfoCard(onOpenDiagnostics: () => context.push('/m0-spike')),
+            _VersionInfoCard(
+              onOpenDiagnostics: () => context.push('/m0-spike'),
+            ),
           ],
         ),
       ),

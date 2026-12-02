@@ -124,8 +124,22 @@ void main() {
   test(
     'plans zero-offset deadline and custom second reminders and migrates prefs',
     () async {
-      final nowMs = DateTime(2026, 12, 2, 23, 21, 0).toUtc().millisecondsSinceEpoch;
-      final deadlineMs = DateTime(2026, 12, 2, 23, 23, 0).toUtc().millisecondsSinceEpoch;
+      final nowMs = DateTime(
+        2026,
+        12,
+        2,
+        23,
+        21,
+        0,
+      ).toUtc().millisecondsSinceEpoch;
+      final deadlineMs = DateTime(
+        2026,
+        12,
+        2,
+        23,
+        23,
+        0,
+      ).toUtc().millisecondsSinceEpoch;
 
       final planned = ReminderPlanner.planForDeadlineSeconds(
         deadlineAtUtcMs: deadlineMs,
@@ -133,14 +147,8 @@ void main() {
         nowUtcMs: nowMs,
       );
       expect(planned.map((e) => e.offsetSeconds).toList(), [30, 0]);
-      expect(
-        ReminderPlanner.formatOffsetSecondsLabel(30),
-        '提前 30 秒',
-      );
-      expect(
-        ReminderPlanner.formatOffsetSecondsLabel(0),
-        '截止时刻',
-      );
+      expect(ReminderPlanner.formatOffsetSecondsLabel(30), '提前 30 秒');
+      expect(ReminderPlanner.formatOffsetSecondsLabel(0), '截止时刻');
 
       await db
           .into(db.appSettings)

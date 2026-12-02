@@ -24,9 +24,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('重置统计'),
-        content: const Text(
-          '将记录当前时间为统计起点，仅统计重置后新创建的任务；您已有的待办与历史任务不会被删除。',
-        ),
+        content: const Text('将记录当前时间为统计起点，仅统计重置后新创建的任务；您已有的待办与历史任务不会被删除。'),
         actions: [
           if (currentResetAtMs != null)
             TextButton(
@@ -48,15 +46,15 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     if (action == 'reset') {
       await ref.read(taskActionsProvider).resetStatsBaseline();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已重置统计起点，仅统计之后新建的任务')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已重置统计起点，仅统计之后新建的任务')));
     } else if (action == 'restore') {
       await ref.read(taskActionsProvider).clearStatsResetBaseline();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已恢复统计全部历史任务')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已恢复统计全部历史任务')));
     }
   }
 

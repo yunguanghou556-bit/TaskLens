@@ -206,9 +206,10 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
     controller.dispose();
     if (offsetSec != null && mounted) {
       setState(() {
-        _reminderOffsetsSeconds = <int>{..._reminderOffsetsSeconds, offsetSec}
-            .toList()
-          ..sort((a, b) => b.compareTo(a));
+        _reminderOffsetsSeconds = <int>{
+          ..._reminderOffsetsSeconds,
+          offsetSec,
+        }.toList()..sort((a, b) => b.compareTo(a));
       });
     }
   }
@@ -518,8 +519,9 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                                           .contains(sec);
                                       return FilterChip(
                                         label: Text(
-                                          ReminderPlanner
-                                              .formatOffsetSecondsLabel(sec),
+                                          ReminderPlanner.formatOffsetSecondsLabel(
+                                            sec,
+                                          ),
                                           style: const TextStyle(fontSize: 12),
                                         ),
                                         selected: selected,
@@ -543,18 +545,16 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                                     }),
                                 ..._reminderOffsetsSeconds
                                     .where(
-                                      (sec) =>
-                                          !ReminderPlanner
-                                              .defaultPresetOffsetsSeconds
-                                              .contains(sec),
+                                      (sec) => !ReminderPlanner
+                                          .defaultPresetOffsetsSeconds
+                                          .contains(sec),
                                     )
                                     .map(
                                       (customSec) => InputChip(
                                         label: Text(
-                                          ReminderPlanner
-                                              .formatOffsetSecondsLabel(
-                                                customSec,
-                                              ),
+                                          ReminderPlanner.formatOffsetSecondsLabel(
+                                            customSec,
+                                          ),
                                           style: const TextStyle(fontSize: 12),
                                         ),
                                         selected: true,

@@ -11,12 +11,7 @@ class PlannedReminder {
 }
 
 class ReminderPlanner {
-  static const List<int> defaultPresetOffsetsSeconds = [
-    86400,
-    3600,
-    1800,
-    0,
-  ];
+  static const List<int> defaultPresetOffsetsSeconds = [86400, 3600, 1800, 0];
 
   static List<PlannedReminder> planForDeadline({
     required int deadlineAtUtcMs,
@@ -35,9 +30,8 @@ class ReminderPlanner {
     required List<int> offsetSecondsList,
     required int nowUtcMs,
   }) {
-    final uniqueSorted =
-        offsetSecondsList.where((s) => s >= 0).toSet().toList()
-          ..sort((a, b) => b.compareTo(a));
+    final uniqueSorted = offsetSecondsList.where((s) => s >= 0).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
 
     final planned = <PlannedReminder>[];
     for (final offsetSec in uniqueSorted) {
