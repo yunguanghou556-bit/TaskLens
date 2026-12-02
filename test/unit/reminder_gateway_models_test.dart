@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/core/logging/sanitized_logger.dart';
+import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 
 void main() {
@@ -61,5 +62,56 @@ void main() {
     expect(logger.entries.length, 2);
     expect(logger.entries.first.eventCode, 'e2');
     expect(logger.exportReport(), contains('[reminder] e3 code=ok'));
+  });
+
+  test('NotificationPermissionOutcome maps wire values cleanly', () {
+    expect(
+      NotificationPermissionOutcome.fromWire('granted'),
+      NotificationPermissionOutcome.granted,
+    );
+    expect(
+      NotificationPermissionOutcome.fromWire('openedSettings'),
+      NotificationPermissionOutcome.openedSettings,
+    );
+    expect(
+      NotificationPermissionOutcome.fromWire('invalid'),
+      NotificationPermissionOutcome.unknown,
+    );
+
+    const req = NotificationPermissionRequestResult(
+      outcome: NotificationPermissionOutcome.openedSettings,
+      granted: true,
+      notificationsEnabled: false,
+      openedSettings: true,
+    );
+    expect(req.canShowNotifications, isFalse);
+  });
+
+  test('OcrDocument stores stage diagnostics and error details', () {
+    const doc = OcrDocument(
+      fullText: '',
+      blocks: [],
+      durationMs: 14,
+      engineId: 'mlkit_bundled_chinese_v2',
+      errorCode: 'platform_error',
+      errorMessage: 'IllegalStateException',
+      stageDiagnostics: [
+        OcrStageDiagnostic(
+          stage: 'image_load',
+          passed: true,
+          durationMs: 4,
+          summary: 'bytes=1234',
+        ),
+        OcrStageDiagnostic(
+          stage: 'recognizer_init',
+          passed: false,
+          durationMs: 6,
+          exceptionType: 'java.lang.IllegalStateException',
+        ),
+      ],
+    );
+    expect(doc.isSuccess, isFalse);
+    expect(doc.stageDiagnostics.length, 2);
+    expect(doc.stageDiagnostics[1].passed, isFalse);
   });
 }

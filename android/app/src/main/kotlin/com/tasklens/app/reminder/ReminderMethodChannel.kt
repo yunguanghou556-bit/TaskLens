@@ -2,12 +2,14 @@ package com.tasklens.app.reminder
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -40,9 +42,96 @@ class ReminderMethodChannel(
 
     fun handlePermissionResult(requestCode: Int, grantResults: IntArray) {
         if (requestCode != REQUEST_CODE_POST_NOTIFICATIONS) return
-        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        pendingNotificationPermissionResult?.success(granted)
+        val pendingResult = pendingNotificationPermissionResult ?: return
         pendingNotificationPermissionResult = null
+
+        val context = activity.applicationContext
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+        if (granted) {
+            if (notificationsEnabled) {
+                pendingResult.success(
+                    mapOf(
+                        "outcome" to "granted",
+                        "granted" to true,
+                        "notificationsEnabled" to true,
+                        "openedSettings" to false
+                    )
+                )
+            } else {
+                val opened = openAppNotificationSettings()
+                pendingResult.success(
+                    mapOf(
+                        "outcome" to "openedSettings",
+                        "granted" to true,
+                        "notificationsEnabled" to false,
+                        "openedSettings" to opened
+                    )
+                )
+            }
+            return
+        }
+
+        val shouldShowAfter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        } else {
+            false
+        }
+
+        if (!shouldShowAfter) {
+            // 权限被永久拒绝或系统拦截弹窗时，直接降级跳转系统应用通知设置页
+            val opened = openAppNotificationSettings()
+            pendingResult.success(
+                mapOf(
+                    "outcome" to "openedSettings",
+                    "granted" to false,
+                    "notificationsEnabled" to notificationsEnabled,
+                    "openedSettings" to opened
+                )
+            )
+        } else {
+            pendingResult.success(
+                mapOf(
+                    "outcome" to "denied",
+                    "granted" to false,
+                    "notificationsEnabled" to notificationsEnabled,
+                    "openedSettings" to false
+                )
+            )
+        }
+    }
+
+    private fun openAppNotificationSettings(): Boolean {
+        val context = activity.applicationContext
+        val primary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        }
+        return try {
+            activity.startActivity(primary)
+            true
+        } catch (_: ActivityNotFoundException) {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            try {
+                activity.startActivity(fallback)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -63,10 +152,19 @@ class ReminderMethodChannel(
                 } else {
                     true
                 }
+                val shouldShowRationale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                } else {
+                    false
+                }
                 result.success(
                     mapOf(
                         "notificationsEnabled" to channelState.notificationsEnabled,
                         "postNotificationsGranted" to postNotificationsGranted,
+                        "shouldShowNotificationRationale" to shouldShowRationale,
                         "exactAlarmAllowed" to exactAllowed,
                         "channelId" to NotificationFactory.CHANNEL_ID,
                         "channelExists" to channelState.channelExists,
@@ -79,20 +177,69 @@ class ReminderMethodChannel(
             }
 
             "requestNotificationPermission" -> {
+                val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    result.success(true)
+                    if (notificationsEnabled) {
+                        result.success(
+                            mapOf(
+                                "outcome" to "alreadyGranted",
+                                "granted" to true,
+                                "notificationsEnabled" to true,
+                                "openedSettings" to false
+                            )
+                        )
+                    } else {
+                        val opened = openAppNotificationSettings()
+                        result.success(
+                            mapOf(
+                                "outcome" to "openedSettings",
+                                "granted" to false,
+                                "notificationsEnabled" to false,
+                                "openedSettings" to opened
+                            )
+                        )
+                    }
                     return
                 }
+
                 val granted = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
+
                 if (granted) {
-                    result.success(true)
+                    if (notificationsEnabled) {
+                        result.success(
+                            mapOf(
+                                "outcome" to "alreadyGranted",
+                                "granted" to true,
+                                "notificationsEnabled" to true,
+                                "openedSettings" to false
+                            )
+                        )
+                    } else {
+                        val opened = openAppNotificationSettings()
+                        result.success(
+                            mapOf(
+                                "outcome" to "openedSettings",
+                                "granted" to true,
+                                "notificationsEnabled" to false,
+                                "openedSettings" to opened
+                            )
+                        )
+                    }
                     return
                 }
+
                 if (pendingNotificationPermissionResult != null) {
-                    result.error("permission_request_in_progress", "已有权限请求正在进行", null)
+                    result.success(
+                        mapOf(
+                            "outcome" to "inProgress",
+                            "granted" to false,
+                            "notificationsEnabled" to notificationsEnabled,
+                            "openedSettings" to false
+                        )
+                    )
                     return
                 }
                 pendingNotificationPermissionResult = result
@@ -103,12 +250,24 @@ class ReminderMethodChannel(
                 )
             }
 
+            "openAppNotificationSettings" -> {
+                val opened = openAppNotificationSettings()
+                result.success(opened)
+            }
+
             "requestExactAlarmAccess" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                         data = Uri.parse("package:${context.packageName}")
                     }
-                    activity.startActivity(intent)
+                    try {
+                        activity.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        activity.startActivity(fallback)
+                    }
                 }
                 result.success(null)
             }
@@ -125,7 +284,11 @@ class ReminderMethodChannel(
                         data = Uri.parse("package:${context.packageName}")
                     }
                 }
-                activity.startActivity(intent)
+                try {
+                    activity.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    openAppNotificationSettings()
+                }
                 result.success(null)
             }
 

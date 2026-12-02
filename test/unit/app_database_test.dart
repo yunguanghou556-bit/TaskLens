@@ -49,13 +49,20 @@ void main() {
     'creates task, reminder, projection and outbox atomically, bumps revision, completes and deletes',
     () async {
       const taskId = 'task-m0-001';
+      expect(await db.loadLatestActiveSpikeTask(), isNull);
+
       final record = await db.createSpikeTaskWithReminder(
         taskId: taskId,
-        title: '高数作业第3章',
+        title: 'M0 10秒闹钟验证任务',
         triggerAtUtcMs: 2000000,
         deadlineAtUtcMs: 3800000,
         zoneId: 'Asia/Shanghai',
       );
+
+      final restored = await db.loadLatestActiveSpikeTask();
+      expect(restored, isNotNull);
+      expect(restored!.taskId, taskId);
+      expect(restored.platformNotificationId, record.platformNotificationId);
 
       expect(record.platformNotificationId, 1);
       expect(record.scheduleRevision, 1);
@@ -89,7 +96,16 @@ void main() {
       expect(projectionAfterBump.scheduleRevision, 2);
       expect(projectionAfterBump.triggerAtUtcMs, 2500000);
 
-      await db.markSpikeTaskCompleted(taskId);
+      final cancelledIds = await db.markSpikeTaskCompleted(taskId);
+      expect(cancelledIds, [record.platformNotificationId]);
+      final reminderAfterComplete =
+          await (db.select(db.reminders)..where(
+                (r) => r.platformNotificationId.equals(
+                  record.platformNotificationId,
+                ),
+              ))
+              .getSingle();
+      expect(reminderAfterComplete.enabled, isFalse);
       final projectionAfterComplete =
           await (db.select(db.nativeReminderProjection)..where(
                 (p) => p.platformNotificationId.equals(
@@ -99,9 +115,19 @@ void main() {
               .getSingle();
       expect(projectionAfterComplete.active, isFalse);
       expect(projectionAfterComplete.isCompleted, isTrue);
+      expect(await db.loadLatestActiveSpikeTask(), isNull);
 
       final deletedIds = await db.deleteSpikeTask(taskId);
       expect(deletedIds, [record.platformNotificationId]);
+
+      final reminderAfterDelete =
+          await (db.select(db.reminders)..where(
+                (r) => r.platformNotificationId.equals(
+                  record.platformNotificationId,
+                ),
+              ))
+              .getSingleOrNull();
+      expect(reminderAfterDelete, isNull);
 
       final projectionAfterDelete =
           await (db.select(db.nativeReminderProjection)..where(
@@ -112,10 +138,10 @@ void main() {
               .getSingleOrNull();
       expect(projectionAfterDelete, isNull);
 
-      final cancelOutbox = await (db.select(
+      final cancelOutboxes = await (db.select(
         db.scheduleOutbox,
-      )..where((o) => o.operation.equals('CANCEL'))).getSingleOrNull();
-      expect(cancelOutbox, isNotNull);
+      )..where((o) => o.operation.equals('CANCEL'))).get();
+      expect(cancelOutboxes.length, 2);
     },
   );
 }

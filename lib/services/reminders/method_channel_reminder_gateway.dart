@@ -65,15 +65,44 @@ class MethodChannelReminderGateway implements ReminderGateway {
       channelHasSound: map['channelHasSound'] == true,
       channelVibrationEnabled: map['channelVibrationEnabled'] == true,
       sdkInt: (map['sdkInt'] as num?)?.toInt() ?? 0,
+      shouldShowNotificationRationale:
+          map['shouldShowNotificationRationale'] == true,
     );
   }
 
   @override
-  Future<bool> requestNotificationPermission() async {
-    final granted = await _channel.invokeMethod<bool>(
+  Future<NotificationPermissionRequestResult>
+  requestNotificationPermission() async {
+    final map = await _channel.invokeMapMethod<String, dynamic>(
       'requestNotificationPermission',
     );
-    return granted == true;
+    final result = NotificationPermissionRequestResult(
+      outcome: NotificationPermissionOutcome.fromWire(
+        map?['outcome'] as String?,
+      ),
+      granted: map?['granted'] == true,
+      notificationsEnabled: map?['notificationsEnabled'] == true,
+      openedSettings: map?['openedSettings'] == true,
+    );
+    _logger.log(
+      module: 'reminder_gateway',
+      eventCode: 'notification_permission_${result.outcome.wireValue}',
+      detailCode: result.openedSettings ? 'opened_settings' : null,
+    );
+    return result;
+  }
+
+  @override
+  Future<bool> openAppNotificationSettings() async {
+    final opened = await _channel.invokeMethod<bool>(
+      'openAppNotificationSettings',
+    );
+    _logger.log(
+      module: 'reminder_gateway',
+      eventCode: 'open_app_notification_settings',
+      detailCode: opened == true ? 'ok' : 'failed',
+    );
+    return opened == true;
   }
 
   @override

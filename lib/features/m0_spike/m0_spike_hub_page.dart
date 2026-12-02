@@ -34,7 +34,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
   String? _pickedPrivatePath;
   String? _originalSha256;
   int? _originalFileBytes;
+  File? _lastOcrInputFile;
   OcrDocument? _ocrResult;
+  List<OcrStageDiagnostic> _manualStageDiagnostics = const [];
   bool _ocrBusy = false;
 
   // M0-4 提醒权限与状态
@@ -57,9 +59,16 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Android 14+ 撤销精确闹钟授权不保证发广播，回到前台必须重新检查权限
-      _refreshPermissions();
+      // Android 13+ / 14+ 从系统设置页返回后必须重新检查通知总开关、POST_NOTIFICATIONS 与精确闹钟权限
+      _refreshPermissions(logRefresh: true);
     }
+  }
+
+  void _showHint(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadInitialDiagnostics() async {
@@ -71,6 +80,12 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
       final diag = await db.readSqliteDiagnostics();
       final kotlinPath = await gateway.getDatabaseCanonicalPath();
       final perm = await gateway.getPermissionState();
+      final restoredTask = await db.loadLatestActiveSpikeTask();
+      final restoredSnap = restoredTask == null
+          ? null
+          : await gateway.readProjectionForSpike(
+              restoredTask.platformNotificationId,
+            );
       if (!mounted) return;
       setState(() {
         _sqliteDiagnostics = diag;
@@ -78,6 +93,12 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         _pathsMatch =
             p.canonicalize(dartCanonical) == p.canonicalize(kotlinPath);
         _permissionState = perm;
+        _activeSpikeTask = restoredTask;
+        _lastProjectionSnapshot = restoredSnap;
+        if (restoredTask != null) {
+          _reminderActionLog =
+              '已从本地数据库恢复测试任务 id=${restoredTask.taskId}, notifId=${restoredTask.platformNotificationId}, rev=${restoredTask.scheduleRevision}';
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -87,15 +108,51 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
     }
   }
 
-  Future<void> _refreshPermissions() async {
+  Future<void> _refreshPermissions({bool logRefresh = false}) async {
     try {
       final perm = await ref.read(reminderGatewayProvider).getPermissionState();
       if (!mounted) return;
       setState(() {
         _permissionState = perm;
+        if (logRefresh) {
+          _reminderActionLog =
+              '已刷新权限状态：通知总开关=${perm.notificationsEnabled}, POST_NOTIFICATIONS=${perm.postNotificationsGranted}, 精确闹钟=${perm.exactAlarmAllowed}';
+        }
       });
     } catch (_) {
       // Ignore transient errors on resume
+    }
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    try {
+      final res = await ref
+          .read(reminderGatewayProvider)
+          .requestNotificationPermission();
+      await _refreshPermissions();
+      if (!mounted) return;
+      final String msg = switch (res.outcome) {
+        NotificationPermissionOutcome.granted => '已授予通知权限',
+        NotificationPermissionOutcome.alreadyGranted => '通知权限及通知总开关均已开启',
+        NotificationPermissionOutcome.openedSettings =>
+          res.openedSettings
+              ? '无法弹窗或总开关关闭，已跳转系统应用通知设置页，请开启后返回'
+              : '无法自动打开系统通知设置页，请手动前往系统设置开启',
+        NotificationPermissionOutcome.denied => '用户拒绝了通知权限请求，再次申请或前往设置可开启',
+        NotificationPermissionOutcome.inProgress => '通知权限弹窗正在等待响应',
+        NotificationPermissionOutcome.unknown => '通知权限请求完成，请确认上方最新状态',
+      };
+      setState(() {
+        _reminderActionLog = msg;
+      });
+      _showHint(msg);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = '申请通知权限异常: ${e.runtimeType}';
+      setState(() {
+        _reminderActionLog = msg;
+      });
+      _showHint(msg);
     }
   }
 
@@ -152,9 +209,11 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         _pickedPrivatePath = copied.relativePath;
         _originalSha256 = copied.originalSha256;
         _originalFileBytes = copied.fileSizeBytes;
+        _lastOcrInputFile = imageForOcr;
         _ocrResult = doc;
+        _manualStageDiagnostics = doc.stageDiagnostics;
       });
-    } catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
       setState(() {
         _ocrResult = OcrDocument(
@@ -163,7 +222,34 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
           durationMs: 0,
           engineId: 'm0_ocr_spike',
           errorCode: 'spike_error_${e.runtimeType}',
+          errorMessage: e.toString(),
+          errorDetails: st.toString(),
         );
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _ocrBusy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _runOcrStageDiagnosticsOnly() async {
+    if (_ocrBusy) return;
+    final target = _lastOcrInputFile;
+    if (target == null) {
+      _showHint('请先通过上方按钮选择一张图片，再执行分阶段诊断');
+      return;
+    }
+    setState(() {
+      _ocrBusy = true;
+    });
+    try {
+      final stages = await ref.read(ocrEngineProvider).diagnoseStages(target);
+      if (!mounted) return;
+      setState(() {
+        _manualStageDiagnostics = stages;
       });
     } finally {
       if (mounted) {
@@ -271,9 +357,11 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
   Future<void> _bumpRevisionToInterceptOldAlarm() async {
     final current = _activeSpikeTask;
     if (current == null) {
+      const msg = '当前无活动测试任务，请先点击「调度 10s 测试提醒」';
       setState(() {
-        _reminderActionLog = '请先调度一个测试闹钟';
+        _reminderActionLog = msg;
       });
+      _showHint(msg);
       return;
     }
     final db = ref.read(appDatabaseProvider);
@@ -306,25 +394,42 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
 
   Future<void> _completeActiveSpikeTask() async {
     final current = _activeSpikeTask;
-    if (current == null) return;
+    if (current == null) {
+      const msg = '当前无活动测试任务，请先点击「调度 10s 测试提醒」';
+      setState(() {
+        _reminderActionLog = msg;
+      });
+      _showHint(msg);
+      return;
+    }
     final db = ref.read(appDatabaseProvider);
     final gateway = ref.read(reminderGatewayProvider);
-    await db.markSpikeTaskCompleted(current.taskId);
-    await gateway.cancel(current.platformNotificationId);
+    final cancelledIds = await db.markSpikeTaskCompleted(current.taskId);
+    for (final id in cancelledIds) {
+      await gateway.cancel(id);
+    }
     final snap = await gateway.readProjectionForSpike(
       current.platformNotificationId,
     );
     if (!mounted) return;
     setState(() {
+      _activeSpikeTask = null;
       _lastProjectionSnapshot = snap;
       _reminderActionLog =
-          '已标记完成并取消系统闹钟 id=${current.platformNotificationId}（active=${snap.active}, isCompleted=${snap.isCompleted}）';
+          '已完成测试任务并取消系统闹钟 ids=$cancelledIds（active=${snap.active}, isCompleted=${snap.isCompleted}）';
     });
   }
 
   Future<void> _deleteActiveSpikeTask() async {
     final current = _activeSpikeTask;
-    if (current == null) return;
+    if (current == null) {
+      const msg = '当前无活动测试任务，请先点击「调度 10s 测试提醒」';
+      setState(() {
+        _reminderActionLog = msg;
+      });
+      _showHint(msg);
+      return;
+    }
     final db = ref.read(appDatabaseProvider);
     final gateway = ref.read(reminderGatewayProvider);
     final deletedIds = await db.deleteSpikeTask(current.taskId);
@@ -338,7 +443,8 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
     setState(() {
       _activeSpikeTask = null;
       _lastProjectionSnapshot = snap;
-      _reminderActionLog = '已硬删除任务并取消闹钟（Kotlin 查询投影状态=${snap.status}）';
+      _reminderActionLog =
+          '已硬删除测试任务并清理提醒与投影 ids=$deletedIds（Kotlin 查询投影状态=${snap.status}）';
     });
   }
 
@@ -437,6 +543,11 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                       icon: const Icon(Icons.crop),
                       label: const Text('选图裁剪后 OCR'),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: _ocrBusy ? null : _runOcrStageDiagnosticsOnly,
+                      icon: const Icon(Icons.bug_report_outlined),
+                      label: const Text('分阶段诊断 OCR'),
+                    ),
                   ],
                 ),
                 if (_ocrBusy) ...[
@@ -455,6 +566,17 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                     'OCR 引擎: ${_ocrResult!.engineId} | 耗时: ${_ocrResult!.durationMs} ms | '
                     '块数: ${_ocrResult!.blocks.length} | 状态: ${_ocrResult!.isSuccess ? "成功" : _ocrResult!.errorCode}',
                   ),
+                  if (!_ocrResult!.isSuccess) ...[
+                    const SizedBox(height: 6),
+                    SelectableText(
+                      '异常信息: ${(_ocrResult!.errorMessage?.isNotEmpty == true) ? _ocrResult!.errorMessage : "无"}\n'
+                      '异常详情: ${(_ocrResult!.errorDetails?.isNotEmpty == true) ? _ocrResult!.errorDetails : "无"}',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Container(
                     width: double.infinity,
@@ -466,9 +588,32 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: SelectableText(
-                      _ocrResult!.fullText.isEmpty
-                          ? '（未识别到文本或识别失败）'
-                          : _ocrResult!.fullText,
+                      _ocrResult!.isSuccess
+                          ? (_ocrResult!.fullText.isEmpty
+                                ? '（图片中未检测到文字内容）'
+                                : _ocrResult!.fullText)
+                          : '（OCR 调用失败：${_ocrResult!.errorCode}，请查看上方异常信息与下方三阶段诊断）',
+                    ),
+                  ),
+                ],
+                if (_manualStageDiagnostics.isNotEmpty) ...[
+                  const Divider(),
+                  Text(
+                    'OCR 三阶段独立诊断（图片加载 / 识别器初始化 / processImage）',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  ..._manualStageDiagnostics.map(
+                    (stage) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SelectableText(
+                        '[${stage.stage}] ${stage.passed ? "PASS" : "FAIL"} (${stage.durationMs}ms)'
+                        '${stage.summary != null ? " | ${stage.summary}" : ""}'
+                        '${stage.exceptionType != null ? "\n  异常类: ${stage.exceptionType}" : ""}'
+                        '${(stage.message != null && stage.message!.isNotEmpty) ? "\n  消息: ${stage.message}" : ""}'
+                        '${(stage.stackPreview != null && stage.stackPreview!.isNotEmpty) ? "\n  堆栈:\n${stage.stackPreview}" : ""}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   ),
                 ],
@@ -482,7 +627,9 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                 if (perm != null) ...[
                   Text('Android SDK: ${perm.sdkInt} | 渠道: ${perm.channelId}'),
                   Text(
-                    '通知总开关: ${perm.notificationsEnabled} | POST_NOTIFICATIONS: ${perm.postNotificationsGranted}',
+                    '通知总开关: ${perm.notificationsEnabled ? "已开启" : "已关闭"} | '
+                    'POST_NOTIFICATIONS: ${perm.postNotificationsGranted ? "已授权" : "未授权"}'
+                    '${perm.sdkInt >= 33 && !perm.postNotificationsGranted ? " (rationale=${perm.shouldShowNotificationRationale})" : ""}',
                   ),
                   Text(
                     '精确闹钟权限 (SCHEDULE_EXACT_ALARM): ${perm.exactAlarmAllowed ? "已授权" : "未授权（将降级 setAndAllowWhileIdle）"}',
@@ -498,13 +645,16 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                   runSpacing: 8,
                   children: [
                     OutlinedButton(
+                      onPressed: _requestNotificationPermission,
+                      child: const Text('申请通知权限'),
+                    ),
+                    OutlinedButton(
                       onPressed: () async {
                         await ref
                             .read(reminderGatewayProvider)
-                            .requestNotificationPermission();
-                        await _refreshPermissions();
+                            .openAppNotificationSettings();
                       },
-                      child: const Text('申请通知权限'),
+                      child: const Text('应用通知总设置'),
                     ),
                     OutlinedButton(
                       onPressed: () => ref
@@ -521,6 +671,20 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
                   ],
                 ),
                 const Divider(),
+                Text(
+                  _activeSpikeTask == null
+                      ? '当前无活动测试任务（请先点击「调度 10s 测试提醒」）'
+                      : '当前活动测试任务: id=${_activeSpikeTask!.taskId}, '
+                            'notifId=${_activeSpikeTask!.platformNotificationId}, '
+                            'rev=${_activeSpikeTask!.scheduleRevision}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: _activeSpikeTask == null
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,

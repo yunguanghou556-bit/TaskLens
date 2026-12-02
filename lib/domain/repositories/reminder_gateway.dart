@@ -3,7 +3,8 @@ import 'package:tasklens/domain/entities/reminder_models.dart';
 abstract interface class ReminderGateway {
   Future<String> getDatabaseCanonicalPath();
   Future<ReminderPermissionState> getPermissionState();
-  Future<bool> requestNotificationPermission();
+  Future<NotificationPermissionRequestResult> requestNotificationPermission();
+  Future<bool> openAppNotificationSettings();
   Future<void> requestExactAlarmAccess();
   Future<void> openNotificationChannelSettings();
   Future<ScheduleResult> upsert(ReminderSchedule schedule);

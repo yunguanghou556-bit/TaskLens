@@ -268,14 +268,61 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  /// M0 Spike：标记任务完成并将投影置为无效。
-  Future<void> markSpikeTaskCompleted(String taskId) {
+  /// M0 Spike：仅恢复已存在的未完成 M0 测试任务，绝不自动制造虚假任务。
+  Future<SpikeTaskScheduleRecord?> loadLatestActiveSpikeTask() async {
+    final latestTask =
+        await (select(tasks)
+              ..where((t) => t.isCompleted.equals(false) & t.title.like('M0 %'))
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAtUtcMs)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (latestTask == null) {
+      return null;
+    }
+
+    final reminder =
+        await (select(reminders)
+              ..where((r) => r.taskId.equals(latestTask.id))
+              ..orderBy([(r) => OrderingTerm.desc(r.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (reminder == null) {
+      return null;
+    }
+
+    return SpikeTaskScheduleRecord(
+      taskId: latestTask.id,
+      platformNotificationId: reminder.platformNotificationId,
+      scheduleRevision: latestTask.scheduleRevision,
+      triggerAtUtcMs: reminder.triggerAtUtcMs,
+      deadlineAtUtcMs: latestTask.deadlineAtUtcMs,
+      isCompleted: latestTask.isCompleted,
+    );
+  }
+
+  /// M0 Spike：标记任务完成、禁用关联提醒、将投影置为无效并写入 CANCEL Outbox。
+  Future<List<int>> markSpikeTaskCompleted(String taskId) {
     return transaction(() async {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
       final task = await (select(
         tasks,
-      )..where((t) => t.id.equals(taskId))).getSingle();
+      )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+      if (task == null) {
+        return const <int>[];
+      }
       final nextRevision = task.scheduleRevision + 1;
+
+      final taskReminders = await (select(
+        reminders,
+      )..where((r) => r.taskId.equals(taskId))).get();
+      final projections = await (select(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).get();
+
+      final ids = <int>{
+        ...taskReminders.map((r) => r.platformNotificationId),
+        ...projections.map((p) => p.platformNotificationId),
+      }.toList();
 
       await (update(tasks)..where((t) => t.id.equals(taskId))).write(
         TasksCompanion(
@@ -283,6 +330,13 @@ class AppDatabase extends _$AppDatabase {
           completedAtUtcMs: Value(nowMs),
           scheduleRevision: Value(nextRevision),
           updatedAtUtcMs: Value(nowMs),
+        ),
+      );
+
+      await (update(reminders)..where((r) => r.taskId.equals(taskId))).write(
+        RemindersCompanion(
+          enabled: const Value(false),
+          scheduleRevision: Value(nextRevision),
         ),
       );
 
@@ -295,10 +349,26 @@ class AppDatabase extends _$AppDatabase {
           scheduleRevision: Value(nextRevision),
         ),
       );
+
+      for (final id in ids) {
+        await into(scheduleOutbox).insertOnConflictUpdate(
+          ScheduleOutboxCompanion.insert(
+            commandKey: 'CANCEL:$id:r$nextRevision',
+            operation: 'CANCEL',
+            platformNotificationId: id,
+            scheduleRevision: nextRevision,
+            payloadJson: jsonEncode({'taskId': taskId}),
+            createdAtUtcMs: nowMs,
+            updatedAtUtcMs: nowMs,
+          ),
+        );
+      }
+
+      return ids;
     });
   }
 
-  /// M0 Spike：按硬删除规范先使投影失效，再写入 CANCEL Outbox，随后删除任务与关联行。
+  /// M0 Spike：按硬删除规范先使投影失效，再写入 CANCEL Outbox，随后清理提醒、投影与任务。
   Future<List<int>> deleteSpikeTask(String taskId) {
     return transaction(() async {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
@@ -309,23 +379,28 @@ class AppDatabase extends _$AppDatabase {
         return const <int>[];
       }
 
+      final taskReminders = await (select(
+        reminders,
+      )..where((r) => r.taskId.equals(taskId))).get();
       final projections = await (select(
         nativeReminderProjection,
       )..where((p) => p.taskId.equals(taskId))).get();
-      final ids = projections.map((p) => p.platformNotificationId).toList();
+      final ids = <int>{
+        ...taskReminders.map((r) => r.platformNotificationId),
+        ...projections.map((p) => p.platformNotificationId),
+      }.toList();
 
       await (update(nativeReminderProjection)
             ..where((p) => p.taskId.equals(taskId)))
           .write(const NativeReminderProjectionCompanion(active: Value(false)));
 
-      for (final proj in projections) {
+      for (final id in ids) {
         await into(scheduleOutbox).insertOnConflictUpdate(
           ScheduleOutboxCompanion.insert(
-            commandKey:
-                'CANCEL:${proj.platformNotificationId}:r${proj.scheduleRevision + 1}',
+            commandKey: 'CANCEL:$id:r${task.scheduleRevision + 1}',
             operation: 'CANCEL',
-            platformNotificationId: proj.platformNotificationId,
-            scheduleRevision: proj.scheduleRevision + 1,
+            platformNotificationId: id,
+            scheduleRevision: task.scheduleRevision + 1,
             payloadJson: jsonEncode({'taskId': taskId}),
             createdAtUtcMs: nowMs,
             updatedAtUtcMs: nowMs,
@@ -333,6 +408,10 @@ class AppDatabase extends _$AppDatabase {
         );
       }
 
+      await (delete(
+        nativeReminderProjection,
+      )..where((p) => p.taskId.equals(taskId))).go();
+      await (delete(reminders)..where((r) => r.taskId.equals(taskId))).go();
       await (delete(tasks)..where((t) => t.id.equals(taskId))).go();
       return ids;
     });

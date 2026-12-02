@@ -19,6 +19,27 @@ class _FakeReminderGateway implements ReminderGateway {
   final String canonicalPath;
   final List<ReminderSchedule> upserted = [];
   final List<int> cancelled = [];
+  int openAppSettingsCalls = 0;
+  int permissionStateCalls = 0;
+  NotificationPermissionRequestResult nextPermissionRequestResult =
+      const NotificationPermissionRequestResult(
+        outcome: NotificationPermissionOutcome.granted,
+        granted: true,
+        notificationsEnabled: true,
+        openedSettings: false,
+      );
+  ReminderPermissionState currentPermissionState =
+      const ReminderPermissionState(
+        notificationsEnabled: true,
+        postNotificationsGranted: true,
+        exactAlarmAllowed: false,
+        channelId: 'task_deadline_reminders',
+        channelExists: true,
+        channelImportance: 4,
+        channelHasSound: true,
+        channelVibrationEnabled: true,
+        sdkInt: 36,
+      );
   void Function(String taskId)? deepLinkHandler;
 
   @override
@@ -34,17 +55,14 @@ class _FakeReminderGateway implements ReminderGateway {
 
   @override
   Future<ReminderPermissionState> getPermissionState() async {
-    return const ReminderPermissionState(
-      notificationsEnabled: true,
-      postNotificationsGranted: true,
-      exactAlarmAllowed: false,
-      channelId: 'task_deadline_reminders',
-      channelExists: true,
-      channelImportance: 4,
-      channelHasSound: true,
-      channelVibrationEnabled: true,
-      sdkInt: 36,
-    );
+    permissionStateCalls++;
+    return currentPermissionState;
+  }
+
+  @override
+  Future<bool> openAppNotificationSettings() async {
+    openAppSettingsCalls++;
+    return true;
   }
 
   @override
@@ -82,7 +100,10 @@ class _FakeReminderGateway implements ReminderGateway {
   Future<void> requestExactAlarmAccess() async {}
 
   @override
-  Future<bool> requestNotificationPermission() async => true;
+  Future<NotificationPermissionRequestResult>
+  requestNotificationPermission() async {
+    return nextPermissionRequestResult;
+  }
 
   @override
   void setDeepLinkHandler(void Function(String taskId)? handler) {
@@ -102,6 +123,18 @@ class _FakeReminderGateway implements ReminderGateway {
 class _FakeOcrEngine implements OcrEngine {
   @override
   Future<void> dispose() async {}
+
+  @override
+  Future<List<OcrStageDiagnostic>> diagnoseStages(File imageFile) async {
+    return const [
+      OcrStageDiagnostic(
+        stage: 'image_load',
+        passed: true,
+        durationMs: 2,
+        summary: 'bytes=100',
+      ),
+    ];
+  }
 
   @override
   Future<OcrDocument> recognize(File imageFile) async {
@@ -161,6 +194,95 @@ void main() {
 
       expect(gateway.upserted.length, 1);
       expect(find.textContaining('inexactScheduled'), findsOneWidget);
+
+      final completeBtn = find.text('完成任务并取消');
+      await tester.ensureVisible(completeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(completeBtn);
+      await tester.pumpAndSettle();
+      expect(gateway.cancelled, [1]);
+      expect(
+        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Shows explicit prompt when task buttons tapped without active task and refreshes permissions on resume',
+    (tester) async {
+      const fakePath =
+          '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
+      final db = AppDatabase(NativeDatabase.memory());
+      final gateway = _FakeReminderGateway(fakePath);
+      gateway.nextPermissionRequestResult =
+          const NotificationPermissionRequestResult(
+            outcome: NotificationPermissionOutcome.openedSettings,
+            granted: false,
+            notificationsEnabled: false,
+            openedSettings: true,
+          );
+      final logger = SanitizedLogger();
+
+      addTearDown(() async {
+        await db.close();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (retryCount, error) => null,
+          overrides: [
+            sanitizedLoggerProvider.overrideWithValue(logger),
+            appDatabaseProvider.overrideWithValue(db),
+            databaseCanonicalPathProvider.overrideWithValue(fakePath),
+            reminderGatewayProvider.overrideWithValue(gateway),
+            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
+            initialDeepLinkTaskIdProvider.overrideWithValue(null),
+          ],
+          child: const TaskLensApp(),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // 未调度任务时不应凭空制造虚假任务
+      expect(await db.loadLatestActiveSpikeTask(), isNull);
+      expect(
+        find.text('当前无活动测试任务（请先点击「调度 10s 测试提醒」）'),
+        findsOneWidget,
+      );
+
+      final deleteBtn = find.text('硬删除任务');
+      await tester.scrollUntilVisible(
+        deleteBtn,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('当前无活动测试任务，请先点击「调度 10s 测试提醒」'),
+        findsWidgets,
+      );
+
+      final reqPermBtn = find.text('申请通知权限');
+      await tester.ensureVisible(reqPermBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(reqPermBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('已跳转系统应用通知设置页'),
+        findsWidgets,
+      );
+
+      final callsBeforeResume = gateway.permissionStateCalls;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(gateway.permissionStateCalls, greaterThan(callsBeforeResume));
     },
   );
 

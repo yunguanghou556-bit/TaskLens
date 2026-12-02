@@ -16,6 +16,26 @@ class OcrBlock {
   final Rect? boundingBox;
 }
 
+class OcrStageDiagnostic {
+  const OcrStageDiagnostic({
+    required this.stage,
+    required this.passed,
+    required this.durationMs,
+    this.summary,
+    this.exceptionType,
+    this.message,
+    this.stackPreview,
+  });
+
+  final String stage;
+  final bool passed;
+  final int durationMs;
+  final String? summary;
+  final String? exceptionType;
+  final String? message;
+  final String? stackPreview;
+}
+
 class OcrDocument {
   const OcrDocument({
     required this.fullText,
@@ -23,6 +43,9 @@ class OcrDocument {
     required this.durationMs,
     required this.engineId,
     this.errorCode,
+    this.errorMessage,
+    this.errorDetails,
+    this.stageDiagnostics = const [],
   });
 
   final String fullText;
@@ -30,6 +53,9 @@ class OcrDocument {
   final int durationMs;
   final String engineId;
   final String? errorCode;
+  final String? errorMessage;
+  final String? errorDetails;
+  final List<OcrStageDiagnostic> stageDiagnostics;
 
   bool get isSuccess => errorCode == null;
 }
