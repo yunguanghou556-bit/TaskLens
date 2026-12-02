@@ -119,27 +119,9 @@ jobs:
       - name: Audit Merged AndroidManifest.xml (Permissions & Backup Rules)
         run: |
           mkdir -p reports
-          MANIFEST=$(find build android -name "AndroidManifest.xml" -path "*merged_manifests*release*" | head -n 1 || true)
-          if [ -z "$MANIFEST" ]; then
-            echo "Merged release AndroidManifest.xml not found!" | tee reports/merged-manifest-audit.txt
-            exit 1
-          fi
-          {
-            echo "=== Merged Manifest Path ==="
-            echo "$MANIFEST"
-            echo ""
-            echo "=== uses-permission entries ==="
-            grep -n "uses-permission" "$MANIFEST" || true
-            echo ""
-            echo "=== allowBackup / dataExtractionRules / fullBackupContent ==="
-            grep -nE "allowBackup|dataExtractionRules|fullBackupContent" "$MANIFEST" || true
-            echo ""
-            if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-              echo "WARNING: android.permission.INTERNET found in merged manifest (likely merged by a dependency)."
-            else
-              echo "PASS: android.permission.INTERNET is NOT present in merged manifest."
-            fi
-          } | tee reports/merged-manifest-audit.txt
+          python3 scripts/audit_merged_manifest.py \
+            --repo-root "." \
+            --report "reports/merged-manifest-audit.txt"
 
       - name: Verify APK 16 KB ZIP Alignment & All 64-bit ELF LOAD Segments
         run: |
@@ -161,9 +143,11 @@ jobs:
           retention-days: 30
 
       - name: Upload Audit Reports & Lockfile
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tasklens-m0-audit-reports
+          if-no-files-found: ignore
           path: |
             reports/16kb-alignment-report.txt
             reports/merged-manifest-audit.txt
