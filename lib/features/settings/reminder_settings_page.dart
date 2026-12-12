@@ -267,8 +267,9 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                               } else {
                                 await gateway.openAppNotificationSettings();
                               }
-                              if (mounted)
+                              if (mounted) {
                                 ref.invalidate(permissionStateProvider);
+                              }
                             },
                           ),
                         ListTile(
