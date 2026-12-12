@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tasklens/services/vision.dart';
 
 class VisionSettings extends StatefulWidget {
@@ -12,6 +13,25 @@ class _VisionSettingsState extends State<VisionSettings> {
   final _key = TextEditingController();
   VisionProvider provider = VisionProvider.doubao;
   bool busy = true;
+  bool reveal = false;
+  Future<void> _paste() async {
+    final value = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = value?.text?.trim();
+    if (text == null || text.isEmpty) return;
+    _key.text = text;
+  }
+
+  Future<void> _copy() async {
+    if (_key.text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: _key.text.trim()));
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('密钥已复制，请勿分享给他人')));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -109,10 +129,33 @@ class _VisionSettingsState extends State<VisionSettings> {
               const SizedBox(height: 16),
               TextField(
                 controller: _key,
-                obscureText: true,
+                obscureText: !reveal,
                 enableSuggestions: false,
                 autocorrect: false,
-                decoration: const InputDecoration(labelText: 'API Key'),
+                decoration: InputDecoration(
+                  labelText: 'API Key',
+                  suffixIcon: IconButton(
+                    tooltip: reveal ? '隐藏密钥' : '显示密钥',
+                    onPressed: () => setState(() => reveal = !reveal),
+                    icon: Icon(
+                      reveal ? Icons.visibility_off : Icons.visibility,
+                    ),
+                  ),
+                ),
+              ),
+              Wrap(
+                children: [
+                  TextButton.icon(
+                    onPressed: _paste,
+                    icon: const Icon(Icons.content_paste),
+                    label: const Text('粘贴密钥'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _copy,
+                    icon: const Icon(Icons.copy),
+                    label: const Text('复制密钥'),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               const Text(

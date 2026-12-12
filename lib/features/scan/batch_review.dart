@@ -14,7 +14,7 @@ class BatchReview extends ConsumerStatefulWidget {
   });
   final List<BatchEntry> entries;
   final String? assetId;
-  final File image;
+  final File? image;
   final bool ai;
   @override
   ConsumerState<BatchReview> createState() => _BatchReviewState();
@@ -100,10 +100,13 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ExpansionTile(
-                title: const Text('展开截图对照'),
-                children: [InteractiveViewer(child: Image.file(widget.image))],
-              ),
+              if (widget.image != null)
+                ExpansionTile(
+                  title: const Text('展开截图对照'),
+                  children: [
+                    InteractiveViewer(child: Image.file(widget.image!)),
+                  ],
+                ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Text(

@@ -69,11 +69,13 @@ class TaskCard extends StatelessWidget {
     required this.onTap,
     required this.onToggleCompleted,
     this.onLongPress,
+    this.selected,
     this.nowLocal,
     super.key,
   });
 
   final TaskItem task;
+  final bool? selected;
   final VoidCallback? onLongPress;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggleCompleted;
@@ -92,6 +94,9 @@ class TaskCard extends StatelessWidget {
         (task.isDueSoonAt(nowUtc) && !task.isCompleted);
 
     return Card(
+      color: selected == true
+          ? Theme.of(context).colorScheme.primaryContainer
+          : null,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
@@ -102,7 +107,7 @@ class TaskCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Checkbox(
-                value: task.isCompleted,
+                value: selected ?? task.isCompleted,
                 activeColor: TaskLensColors.brandPurple,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5),

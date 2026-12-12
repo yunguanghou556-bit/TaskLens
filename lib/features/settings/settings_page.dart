@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tasklens/features/settings/vision_settings.dart';
 import 'package:tasklens/app/theme.dart';
-import 'package:tasklens/features/m0_spike/m0_providers.dart';
+
 import 'package:tasklens/features/tasks/task_providers.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -11,9 +11,7 @@ class SettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tasksCount = ref.watch(tasksStreamProvider).value?.length ?? 0;
     final assetsCount = ref.watch(sourceAssetsProvider).value?.length ?? 0;
-    final dbPath = ref.watch(databaseCanonicalPathProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -43,17 +41,6 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   const Divider(height: 1),
                   _SettingsTile(
-                    icon: Icons.storage_outlined,
-                    title: '数据管理',
-                    subtitle: '本地 SQLite 数据库（当前 $tasksCount 条任务）',
-                    onTap: () => _showDataManagementDialog(
-                      context,
-                      dbPath: dbPath,
-                      tasksCount: tasksCount,
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  _SettingsTile(
                     icon: Icons.photo_library_outlined,
                     title: '图片管理',
                     subtitle: '查看与清理私有目录任务截图（$assetsCount 张）',
@@ -63,7 +50,7 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsTile(
                     icon: Icons.shield_outlined,
                     title: '隐私与权限',
-                    subtitle: '权限状态、自启动引导与本地边界',
+                    subtitle: '通知、准时提醒与截图隐私',
                     onTap: () => context.push('/settings/privacy'),
                   ),
                   const Divider(height: 1),
@@ -130,39 +117,6 @@ class SettingsPage extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDataManagementDialog(
-    BuildContext context, {
-    required String dbPath,
-    required int tasksCount,
-  }) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('本地数据管理'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('当前本地任务总数：$tasksCount'),
-            const SizedBox(height: 8),
-            Text('数据库路径：\n$dbPath', style: const TextStyle(fontSize: 12)),
-            const SizedBox(height: 12),
-            const Text(
-              '说明：所有任务均以本地 SQLite 为单一事实源且禁用系统云备份。导入/导出本地加密备份功能将于后续版本开放。',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
             child: const Text('关闭'),
           ),
         ],

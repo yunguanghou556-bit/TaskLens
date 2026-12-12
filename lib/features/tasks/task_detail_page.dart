@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,211 @@ class TaskDetailPage extends ConsumerWidget {
   const TaskDetailPage({required this.taskId, super.key});
 
   final String taskId;
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    TaskItem task,
+    String field,
+  ) async {
+    final actions = ref.read(taskActionsProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    var start = task.startAtLocal;
+    var end = task.deadlineAtLocal;
+    var title = task.title;
+    var description = task.description;
+    final offsets = task.reminders.map(task.reminderOffsetSecondsFor).toSet();
+    try {
+      if (field == '任务分类') {
+        final choice = await showModalBottomSheet<String>(
+          context: context,
+          showDragHandle: true,
+          builder: (sheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final q in [null, ...TaskQuadrant.values])
+                  ListTile(
+                    leading: Icon(
+                      Icons.grid_view_rounded,
+                      color: TaskLensColors.quadrantAccent(q),
+                    ),
+                    title: Text(q?.label ?? '暂未分类'),
+                    trailing: q == task.quadrant
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => Navigator.pop(sheet, q?.code ?? ''),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (choice != null) {
+          await actions.updateQuadrant(task.id, TaskQuadrant.fromCode(choice));
+        }
+        return;
+      }
+      if (field == '提醒设置') {
+        if (task.isCompleted || !end.isAfter(DateTime.now())) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('请先恢复任务并设置未来的截止时间')),
+          );
+          return;
+        }
+        final choices = {
+          ...ReminderPlanner.defaultPresetOffsetsSeconds,
+          ...offsets,
+        };
+        var custom = '';
+        final saved = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(
+            builder: (_, refresh) => AlertDialog(
+              title: const Text('本任务提醒'),
+              scrollable: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('取消全部勾选可关闭提醒，已过的时间不会补发。'),
+                  for (final seconds in choices)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        ReminderPlanner.formatOffsetSecondsLabel(seconds),
+                      ),
+                      value: offsets.contains(seconds),
+                      onChanged: (v) => refresh(() {
+                        if (v == true) {
+                          offsets.add(seconds);
+                        } else {
+                          offsets.remove(seconds);
+                        }
+                      }),
+                    ),
+                  TextField(
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) => custom = v,
+                    decoration: InputDecoration(
+                      labelText: '自定义提前分钟',
+                      hintText: '1 至 43200',
+                      suffixIcon: IconButton(
+                        tooltip: '添加',
+                        icon: const Icon(Icons.add),
+                        onPressed: () {
+                          final minutes = int.tryParse(custom) ?? 0;
+                          if (minutes > 0 && minutes <= 43200) {
+                            refresh(() {
+                              choices.add(minutes * 60);
+                              offsets.add(minutes * 60);
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('保存'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (saved != true) return;
+      } else if (field == '开始时间' || field == '截止时间') {
+        final current = field == '开始时间' ? start : end;
+        final date = await showDatePicker(
+          context: context,
+          initialDate: current,
+          firstDate: DateTime(1900),
+          lastDate: DateTime(2200),
+        );
+        if (date == null || !context.mounted) return;
+        final time = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay.fromDateTime(current),
+        );
+        if (time == null) return;
+        final value = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          time.hour,
+          time.minute,
+        );
+        if (field == '开始时间') {
+          start = value;
+        } else {
+          end = value;
+        }
+        if (end.isBefore(start)) {
+          if (messenger.mounted) {
+            messenger.showSnackBar(
+              const SnackBar(content: Text('截止时间不能早于开始时间')),
+            );
+          }
+          return;
+        }
+      } else {
+        var text = field == '任务名称' ? title : description ?? '';
+        final value = await showDialog<String>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(field),
+            content: TextFormField(
+              initialValue: text,
+              autofocus: true,
+              maxLines: field == '任务名称' ? 2 : 5,
+              onChanged: (v) => text = v,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, text.trim()),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        );
+        if (value == null) return;
+        if (field == '任务名称') {
+          if (value.isEmpty) return;
+          title = value;
+        } else {
+          description = value;
+        }
+      }
+      if (!context.mounted) return;
+      await actions.updateTask(
+        taskId: task.id,
+        title: title,
+        courseName: task.courseName,
+        description: description,
+        startAtLocal: start,
+        startTimeOrigin: field == '开始时间' ? 'user' : task.row.startTimeOrigin,
+        deadlineAtLocal: end,
+        quadrant: task.quadrant,
+        reminderOffsetsSeconds: offsets.toList(),
+        remindersEnabled: offsets.isNotEmpty,
+      );
+    } catch (_) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('更新任务或提醒失败，请检查任务详情')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,6 +252,9 @@ class TaskDetailPage extends ConsumerWidget {
 
             final status = task.statusAt(nowLocal.toUtc());
             final quadrant = task.quadrant;
+            void edit(String field) {
+              _edit(context, ref, task, field);
+            }
 
             return Column(
               children: [
@@ -57,11 +266,14 @@ class TaskDetailPage extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: Text(
-                              task.title,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                            child: InkWell(
+                              onTap: () => edit('任务名称'),
+                              child: Text(
+                                task.title,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
@@ -90,12 +302,14 @@ class TaskDetailPage extends ConsumerWidget {
                               _DetailRow(
                                 icon: Icons.play_circle_outline_rounded,
                                 label: '开始时间',
+                                onTap: () => edit('开始时间'),
                                 value: formatDateTimeFull(task.startAtLocal),
                               ),
                               const Divider(height: 18),
                               _DetailRow(
                                 icon: Icons.flag_outlined,
                                 label: '截止时间',
+                                onTap: () => edit('截止时间'),
                                 value: formatDateTimeFull(
                                   task.deadlineAtLocal,
                                   showSeconds: true,
@@ -115,6 +329,7 @@ class TaskDetailPage extends ConsumerWidget {
                               _DetailRow(
                                 icon: Icons.grid_view_rounded,
                                 label: '任务分类',
+                                onTap: () => edit('任务分类'),
                                 value: quadrant?.label ?? '暂未分类',
                                 valueColor: TaskLensColors.quadrantAccent(
                                   quadrant,
@@ -124,6 +339,7 @@ class TaskDetailPage extends ConsumerWidget {
                               _DetailRow(
                                 icon: Icons.notifications_active_outlined,
                                 label: '提醒设置',
+                                onTap: () => edit('提醒设置'),
                                 value: task.reminders.isEmpty
                                     ? '无未来提醒节点'
                                     : task.reminders
@@ -142,9 +358,9 @@ class TaskDetailPage extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (task.description != null &&
-                          task.description!.isNotEmpty) ...[
-                        Card(
+                      Card(
+                        child: InkWell(
+                          onTap: () => edit('任务描述'),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
                             child: Column(
@@ -158,13 +374,13 @@ class TaskDetailPage extends ConsumerWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                Text(task.description!),
+                                Text(task.description ?? '点击添加描述'),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                      ],
+                      ),
+                      const SizedBox(height: 14),
                       if (task.sources.isNotEmpty) ...[
                         Card(
                           child: Padding(
@@ -312,37 +528,46 @@ class _DetailRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.onTap,
     this.valueColor,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final VoidCallback? onTap;
   final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: TaskLensColors.brandPurple),
-        const SizedBox(width: 10),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: Colors.black54),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: valueColor,
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 42),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: TaskLensColors.brandPurple),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
             ),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor,
+                ),
+              ),
+            ),
+            if (onTap != null) const Icon(Icons.chevron_right, size: 18),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

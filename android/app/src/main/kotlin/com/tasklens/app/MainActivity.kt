@@ -10,6 +10,54 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
+    private var shareChannel: io.flutter.plugin.common.MethodChannel? = null
+    private var sharedText: String? = null
+    private var stopDialog: android.app.AlertDialog? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refresh = Runnable { showStopButton() }
+    private val listener: () -> Unit = { handler.post(refresh) }
+
+    override fun onResume() {
+        super.onResume()
+        NotificationFactory.onPulse = listener
+        showStopButton()
+    }
+
+    override fun onPause() {
+        if (NotificationFactory.onPulse === listener) NotificationFactory.onPulse = null
+        handler.removeCallbacks(refresh)
+        stopDialog?.dismiss()
+        stopDialog = null
+        super.onPause()
+    }
+
+    private fun showStopButton() {
+        if (isFinishing || isDestroyed || NotificationFactory.onPulse !== listener) return
+        val remaining = NotificationFactory.activeUntil - android.os.SystemClock.elapsedRealtime()
+        handler.removeCallbacks(refresh)
+        if (remaining <= 0) {
+            stopDialog?.dismiss()
+            stopDialog = null
+            return
+        }
+        if (stopDialog == null) {
+            stopDialog = android.app.AlertDialog.Builder(this)
+                .setTitle("任务提醒")
+                .setMessage("振动最多持续 30 秒。停止振动不会将任务标记为完成。")
+                .setCancelable(false)
+                .setPositiveButton("停止振动") { _, _ -> NotificationFactory.stop(this) }
+                .show()
+        }
+        handler.postDelayed(refresh, remaining)
+    }
+
+    private fun receiveText(source: Intent?) {
+        if (source?.action != Intent.ACTION_SEND || source.type != "text/plain") return
+        sharedText = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(30000)?.toString()
+        source.removeExtra(Intent.EXTRA_TEXT)
+        shareChannel?.invokeMethod("incoming", null)
+    }
+
     private var reminderChannel: ReminderMethodChannel? = null
     private var ocrDiagnosticChannel: OcrDiagnosticChannel? = null
     private var pendingDeepLinkTaskId: String? = null
@@ -17,12 +65,14 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        receiveText(intent)
         extractDeepLink(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        receiveText(intent)
         extractDeepLink(intent)
         pendingDeepLinkTaskId?.let { taskId ->
             reminderChannel?.notifyDeepLinkTaskId(taskId)
@@ -31,6 +81,34 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = io.flutter.plugin.common.MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "tasklens/share"
+        ).also { bridge ->
+            bridge.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "receive" -> {
+                        result.success(sharedText)
+                        sharedText = null
+                    }
+                    "send" -> runCatching {
+                        val file = java.io.File(requireNotNull(call.argument<String>("path")))
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            this, "$packageName.aiImages", file
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = contentResolver.getType(uri) ?: "image/*"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("prompt"))
+                            clipData = android.content.ClipData.newUri(contentResolver, "截图", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, "选择豆包或 DeepSeek"))
+                        result.success(null)
+                    }.onFailure { result.error("share", "无法分享图片", null) }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         val channel = ReminderMethodChannel(
             activity = this,
             messenger = flutterEngine.dartExecutor.binaryMessenger,
@@ -61,6 +139,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        shareChannel?.setMethodCallHandler(null)
         reminderChannel?.dispose()
         reminderChannel = null
         ocrDiagnosticChannel?.dispose()

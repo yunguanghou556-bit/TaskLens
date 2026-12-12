@@ -1,3 +1,4 @@
+import 'package:tasklens/features/scan/share_import.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tasklens/features/home/home_dashboard_page.dart';
@@ -24,7 +25,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   final String initialLocation;
   if (initialTaskId != null && initialTaskId.isNotEmpty) {
-    initialLocation = '/spike/task/${Uri.encodeComponent(initialTaskId)}';
+    initialLocation = '/task/${Uri.encodeComponent(initialTaskId)}';
   } else if (routeOverride != null && routeOverride.isNotEmpty) {
     initialLocation = routeOverride;
   } else {
@@ -80,6 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/shared-text',
+        builder: (_, state) => ShareImport(text: state.extra as String? ?? ''),
       ),
       GoRoute(
         path: '/scan',

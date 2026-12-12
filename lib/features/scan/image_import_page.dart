@@ -1,6 +1,8 @@
 import 'package:tasklens/features/settings/vision_settings.dart';
 import 'package:tasklens/services/vision.dart';
+import 'package:tasklens/features/scan/share_import.dart';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +34,59 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
   bool _busy = false;
   String? _errorText;
 
+  Future<void> _share() async {
+    final file = _activeOcrFile;
+    if (file == null || _busy) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('分享给手机里的 AI'),
+        scrollable: true,
+        content: const Text(
+          '将当前图片和提示词交给你选择的应用。请先裁掉敏感信息。若只收到图片，请粘贴提示词。将文字回复分享给 TaskLens，或回到本页粘贴以保留原图。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('复制提示词并分享'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await Clipboard.setData(const ClipboardData(text: sharePrompt));
+      await shareImage(file);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorText = '分享失败，请在 AI 应用里手动选择图片并粘贴提示词');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Widget _pasteButton() => TextButton.icon(
+    onPressed: _busy
+        ? null
+        : () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ShareImport(
+                image: _activeOcrFile,
+                assetId: _activeOcrFile == null ? null : _selectedAssetId,
+              ),
+            ),
+          ),
+    icon: const Icon(Icons.content_paste),
+    label: const Text('粘贴 AI 回复并导入'),
+  );
   Future<void> _analyze() async {
     final image = _activeOcrFile;
     if (_busy || image == null) return;
@@ -311,8 +366,14 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
               FilledButton.icon(
                 onPressed: _busy ? null : _analyze,
                 icon: const Icon(Icons.auto_awesome),
-                label: const Text('AI 识别任务与截止时间'),
+                label: const Text('AI 识别任务与截止时间 · API'),
               ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _share,
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('分享给手机 AI · 免密钥'),
+              ),
+              _pasteButton(),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -341,6 +402,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                 subtitle: '选择已有的课程作业或微信/QQ群任务截图',
                 onTap: () => _pickImage(ImageSource.gallery),
               ),
+              _pasteButton(),
               const SizedBox(height: 20),
               const Text(
                 '最近导入',

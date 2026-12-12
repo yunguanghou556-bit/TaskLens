@@ -93,15 +93,35 @@ object NotificationFactory {
     }
 
     @Suppress("DEPRECATION")
-    fun pulse(context: Context): String = runCatching {
+    fun motor(context: Context): android.os.Vibrator = if (Build.VERSION.SDK_INT >= 31) {
+        requireNotNull(context.getSystemService(android.os.VibratorManager::class.java)).defaultVibrator
+    } else context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+
+    @Volatile var activeUntil = 0L
+        private set
+    @Volatile var onPulse: (() -> Unit)? = null
+
+    @Synchronized fun stop(context: Context) {
+        if (activeUntil > android.os.SystemClock.elapsedRealtime()) motor(context).cancel()
+        activeUntil = 0L
+        onPulse?.invoke()
+    }
+
+    @Suppress("DEPRECATION")
+    @Synchronized fun pulse(context: Context, reminder: Boolean = false): String = runCatching {
         val state = readChannelState(context)
         val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
         val alarm = urgent(context)
         val filter = manager.currentInterruptionFilter
         val audio = requireNotNull(context.getSystemService(android.media.AudioManager::class.java))
-        val motor = if (Build.VERSION.SDK_INT >= 31) {
-            requireNotNull(context.getSystemService(android.os.VibratorManager::class.java)).defaultVibrator
-        } else context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        val motor = motor(context)
+        if (!reminder && activeUntil > android.os.SystemClock.elapsedRealtime()) {
+            return "请先停止当前提醒"
+        }
+        // 30 个周期，每周期 750 ms 振动、250 ms 间隔。最后一段后不再重复。
+        val timings = if (reminder) LongArray(60) {
+            when { it == 0 -> 0L; it % 2 == 1 -> 750L; else -> 250L }
+        } else pattern
         when {
             !motor.hasVibrator() -> "未检测到振动器"
             !vibrate(context) -> "请先打开应用内震动开关"
@@ -120,14 +140,18 @@ object NotificationFactory {
                 ).build()
                 if (Build.VERSION.SDK_INT >= 26) {
                     val effect = android.os.VibrationEffect.createWaveform(
-                        pattern, intArrayOf(0, 255, 0, 255, 0, 255), -1
+                        timings, IntArray(timings.size) { if (it % 2 == 1) 255 else 0 }, -1
                     )
                     if (Build.VERSION.SDK_INT >= 33) {
                         motor.vibrate(effect, android.os.VibrationAttributes.Builder()
                             .setUsage(if (alarm) android.os.VibrationAttributes.USAGE_ALARM
                                 else android.os.VibrationAttributes.USAGE_NOTIFICATION).build())
                     } else motor.vibrate(effect, attrs)
-                } else motor.vibrate(pattern, -1, attrs)
+                } else motor.vibrate(timings, -1, attrs)
+                if (reminder) {
+                    activeUntil = android.os.SystemClock.elapsedRealtime() + timings.sum()
+                    onPulse?.invoke()
+                }
                 "已请求三段振动。若无感觉，请检查系统通知振动强度和省电限制"
             }
         }
@@ -173,7 +197,7 @@ object NotificationFactory {
 
         try {
             NotificationManagerCompat.from(context).notify(platformNotificationId, notification)
-            pulse(context)
+            pulse(context, reminder = true)
         } catch (_: SecurityException) {
             // Android 13+ 未授予 POST_NOTIFICATIONS 时安全忽略，不崩溃
         }

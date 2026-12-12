@@ -64,6 +64,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       _startTimeOrigin = existing.row.startTimeOrigin;
       _deadlineAt = existing.deadlineAtLocal;
       _quadrant = existing.quadrant;
+      _remindersEnabled = existing.reminders.isNotEmpty;
       if (existing.reminders.isNotEmpty) {
         _reminderOffsetsSeconds =
             existing.reminders

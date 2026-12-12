@@ -307,7 +307,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                           title: const Text('提醒声音与横幅'),
                           subtitle: permAsync.when(
                             data: (p) => Text(
-                              '渠道 ${p.channelId} · 声音=${p.channelHasSound ? "开启" : "静音"} · 震动=${p.channelVibrationEnabled ? "开启" : "关闭"}',
+                              '声音=${p.channelHasSound ? "开启" : "静音"} · 震动=${p.channelVibrationEnabled ? "开启" : "关闭"}',
                             ),
                             loading: () => const Text('正在读取系统渠道状态...'),
                             error: (_, __) => const Text('点击进入系统通知渠道设置'),
@@ -321,7 +321,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                         SwitchListTile(
                           secondary: const Icon(Icons.vibration_rounded),
                           title: const Text('震动'),
-                          subtitle: const Text('通知到达时请求三段振动，受系统声音和勿扰设置影响'),
+                          subtitle: const Text('循环振动最多 30 秒，打开应用可手动停止'),
                           value: prefs.vibrationEnabled,
                           onChanged: (val) =>
                               _save(prefs.copyWith(vibrationEnabled: val)),
@@ -342,10 +342,8 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                         ),
                         SwitchListTile(
                           secondary: const Icon(Icons.alarm_rounded),
-                          title: const Text('使用系统闹钟提醒'),
-                          subtitle: const Text(
-                            '所有提醒节点使用闹钟音量。允许精确闹钟后，系统可能显示下一次闹钟',
-                          ),
+                          title: const Text('闹钟模式'),
+                          subtitle: const Text('使用手机的闹钟音量，系统可能显示下一次提醒时间'),
                           value: prefs.urgentAlarmModeEnabled,
                           onChanged: (val) => _save(
                             prefs.copyWith(urgentAlarmModeEnabled: val),

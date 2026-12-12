@@ -146,6 +146,7 @@ class ReminderMethodChannel(
                     .putBoolean("urgent", call.argument<Boolean>("urgent") == true)
                     .putBoolean("vibrate", call.argument<Boolean>("vibrate") != false)
                     .apply()
+                if (call.argument<Boolean>("vibrate") == false) NotificationFactory.stop(context)
                 NotificationFactory.ensureChannel(context)
                 result.success(null)
             }
