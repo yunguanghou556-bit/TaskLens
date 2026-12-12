@@ -140,6 +140,13 @@ class ReminderMethodChannel(
             "hasAutoStartShortcut" -> result.success(
                 Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
             )
+            "taskVibration" -> {
+                val task = call.argument<String>("task") ?: return result.error("invalid", "缺少任务", null)
+                call.argument<Boolean>("muted")?.let {
+                    NotificationFactory.setVibrationMuted(context, task, it)
+                }
+                result.success(NotificationFactory.vibrationMuted(context, task))
+            }
             "testPulse" -> result.success(NotificationFactory.pulse(context))
             "configureDelivery" -> {
                 NotificationFactory.preferences(context).edit()

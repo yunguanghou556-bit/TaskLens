@@ -321,7 +321,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                         SwitchListTile(
                           secondary: const Icon(Icons.vibration_rounded),
                           title: const Text('震动'),
-                          subtitle: const Text('循环振动最多 30 秒，打开应用可手动停止'),
+                          subtitle: const Text('循环振动最多 5 秒，打开应用可手动停止'),
                           value: prefs.vibrationEnabled,
                           onChanged: (val) =>
                               _save(prefs.copyWith(vibrationEnabled: val)),

@@ -309,7 +309,7 @@ class HomeDashboardPage extends ConsumerWidget {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'OCR 识别自动创建',
+                    'AI 识别与批量导入',
                     style: TextStyle(color: Colors.white70, fontSize: 11),
                   ),
                 ],
@@ -399,7 +399,7 @@ class HomeDashboardPage extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '可点击上方「上传任务截图」离线提取课程/群通知任务，或「手动创建任务」。',
+              '可点击上方「上传任务截图」提取课程/群通知任务，或「手动创建任务」。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,

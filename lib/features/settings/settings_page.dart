@@ -102,14 +102,14 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：V1.0 (0.1.0+1)',
+                  '版本：0.1.1 测试版（2）',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             const Text(
-              '面向大学生的本地优先任务与截止提醒助手。支持离线 OCR，也可确认后发送截图给所选 AI 服务。',
+              '面向大学生的本地优先任务与截止提醒助手。支持 AI 识图、分享和粘贴导入。',
               style: TextStyle(fontSize: 13, height: 1.5),
             ),
           ],
@@ -203,7 +203,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens V1.0 (0.1.0+1) · 本地离线优先',
+                'TaskLens 0.1.1 测试版（2） · 本地离线优先',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

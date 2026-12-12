@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:tasklens/services/reminders/android_delivery.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -385,6 +386,8 @@ class TaskDetailPage extends ConsumerWidget {
                                           )
                                           .join(' · '),
                               ),
+                              if (Platform.isAndroid && !task.isCompleted)
+                                _TaskVibration(taskId: task.id),
                               if (!task.isCompleted &&
                                   task.reminders.any(
                                     (r) =>
@@ -652,6 +655,37 @@ class _DetailRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TaskVibration extends ConsumerWidget {
+  const _TaskVibration({required this.taskId});
+  final String taskId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = ref.watch(taskMutedProvider(taskId)).value;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('此任务振动'),
+      subtitle: Text(muted == true ? '已关闭，仍保留提醒通知' : '跟随全局振动设置'),
+      value: muted != true,
+      onChanged: muted == null
+          ? null
+          : (enabled) async {
+              try {
+                await AndroidDelivery.taskMuted(taskId, muted: !enabled);
+                if (context.mounted) {
+                  ref.invalidate(taskMutedProvider(taskId));
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('振动设置未更新')));
+                }
+              }
+            },
     );
   }
 }

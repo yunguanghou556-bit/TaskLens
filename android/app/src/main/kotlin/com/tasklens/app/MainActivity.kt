@@ -38,21 +38,24 @@ class MainActivity : FlutterActivity() {
 
     private fun showStopButton() {
         if (isFinishing || isDestroyed || NotificationFactory.onPulse !== listener) return
-        val remaining = NotificationFactory.activeUntil - android.os.SystemClock.elapsedRealtime()
+        val pulse = NotificationFactory.active
+        val remaining = (pulse?.until ?: 0L) - android.os.SystemClock.elapsedRealtime()
         handler.removeCallbacks(refresh)
-        if (remaining <= 0) {
-            stopDialog?.dismiss()
-            stopDialog = null
-            return
-        }
-        if (stopDialog == null) {
-            stopDialog = android.app.AlertDialog.Builder(this)
-                .setTitle("任务提醒")
-                .setMessage("振动最多持续 30 秒。停止振动不会将任务标记为完成。")
-                .setCancelable(false)
-                .setPositiveButton("停止振动") { _, _ -> NotificationFactory.stop(this) }
-                .show()
-        }
+        stopDialog?.dismiss()
+        stopDialog = null
+        if (pulse == null || remaining <= 0) return
+        stopDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(pulse.title.ifBlank { "任务提醒" })
+            .setMessage("振动最多 5 秒。关闭后续振动仍会保留通知和声音。")
+            .setCancelable(false)
+            .setPositiveButton("停止本次振动") { _, _ ->
+                NotificationFactory.stopFromDialog(this, pulse, false)
+            }
+            .setNegativeButton("此任务以后不振动") { _, _ ->
+                NotificationFactory.stopFromDialog(this, pulse, true)
+                shareChannel?.invokeMethod("quietTask", pulse.task)
+            }
+            .show()
         handler.postDelayed(refresh, remaining)
     }
 
@@ -84,6 +87,34 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // 仅压缩上传副本。超长图和旋转照片保留原样。
+    private fun compactImage(path: String): ByteArray? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0 || maxOf(w, h) > 4L * minOf(w, h)) return null
+        if (bounds.outMimeType == "image/jpeg" &&
+            android.media.ExifInterface(path).getAttributeInt("Orientation", 1) > 1) return null
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 }
+        while (maxOf(w,h) / options.inSampleSize >= 4096) options.inSampleSize *= 2
+        val bitmap = android.graphics.BitmapFactory.decodeFile(path, options) ?: return null
+        try {
+            val scale = maxOf(2048.0 / maxOf(w,h), 900.0 / minOf(w,h)).coerceAtMost(1.0)
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap,
+                minOf(bitmap.width, (w * scale).toInt()), minOf(bitmap.height, (h * scale).toInt()), true)
+            try {
+                val out = java.io.ByteArrayOutputStream()
+                return if (scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, out))
+                    out.toByteArray() else null
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         shareChannel = io.flutter.plugin.common.MethodChannel(
@@ -91,6 +122,13 @@ class MainActivity : FlutterActivity() {
         ).also { bridge ->
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "compactImage" -> {
+                        val path = call.arguments as String
+                        kotlin.concurrent.thread {
+                            val bytes = runCatching { compactImage(path) }.getOrNull()
+                            handler.post { result.success(bytes) }
+                        }
+                    }
                     "pendingMutes" -> result.success(NotificationFactory.pending(this).all.keys.toList())
                     "ackMute" -> {
                         NotificationFactory.pending(this).edit()

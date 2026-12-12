@@ -8,6 +8,10 @@ import 'package:tasklens/services/reminders/android_delivery.dart';
 import 'package:tasklens/domain/services/batch_parser.dart';
 import 'package:uuid/uuid.dart';
 
+final taskMutedProvider = FutureProvider.autoDispose.family<bool, String>(
+  (ref, id) => AndroidDelivery.taskMuted(id),
+);
+
 final tasksStreamProvider = StreamProvider<List<TaskItem>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.watchAllTasks();

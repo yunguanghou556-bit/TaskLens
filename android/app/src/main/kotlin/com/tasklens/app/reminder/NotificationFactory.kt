@@ -26,9 +26,9 @@ object NotificationFactory {
 
     fun urgent(context: Context) = preferences(context).getBoolean("urgent", false)
     private fun vibrate(context: Context) = preferences(context).getBoolean("vibrate", true)
-    fun channelId(context: Context): String {
+    fun channelId(context: Context, withVibration: Boolean = vibrate(context)): String {
         val base = if (urgent(context)) "task_alarm" else "task_deadline_reminders"
-        return if (vibrate(context)) base else base + "_sound_only"
+        return if (withVibration) base else base + "_sound_only"
     }
 
     private fun tone(context: Context) = if (urgent(context))
@@ -36,24 +36,24 @@ object NotificationFactory {
     else android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
     const val EXTRA_TASK_ID = "task_id"
 
-    fun ensureChannel(context: Context) {
+    fun ensureChannel(context: Context, withVibration: Boolean = vibrate(context)) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(channelId(context)) != null) {
+        if (manager.getNotificationChannel(channelId(context, withVibration)) != null) {
             return
         }
         val channel = NotificationChannel(
-            channelId(context),
+            channelId(context, withVibration),
             (if (urgent(context)) "截止闹钟" else "任务截止提醒") +
-                (if (vibrate(context)) "（振动）" else "（仅声音）"),
+                (if (withVibration) "（振动）" else "（仅声音）"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "TaskLens 截止时间到期前提醒通知（声音与震动由系统通知渠道控制）"
             val usage = if (urgent(context)) android.media.AudioAttributes.USAGE_ALARM
                 else android.media.AudioAttributes.USAGE_NOTIFICATION
             setSound(tone(context), android.media.AudioAttributes.Builder().setUsage(usage).build())
-            if (vibrate(context)) vibrationPattern = pattern
-            enableVibration(vibrate(context))
+            if (withVibration) vibrationPattern = pattern
+            enableVibration(withVibration)
             enableLights(true)
         }
         manager.createNotificationChannel(channel)
@@ -97,7 +97,28 @@ object NotificationFactory {
         requireNotNull(context.getSystemService(android.os.VibratorManager::class.java)).defaultVibrator
     } else context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
 
-    private var activeId = -1
+    data class ActivePulse(val id: Int, val task: String, val title: String, val until: Long)
+    @Volatile var active: ActivePulse? = null
+        private set
+    private var runningMotor: android.os.Vibrator? = null
+
+    fun vibrationMuted(context: Context, task: String) =
+        preferences(context).getBoolean("quiet_task_$task", false)
+
+    @Synchronized fun setVibrationMuted(context: Context, task: String, muted: Boolean) {
+        val editor = preferences(context).edit()
+        if (muted) editor.putBoolean("quiet_task_$task", true)
+        else editor.remove("quiet_task_$task")
+        editor.apply()
+        if (muted && active?.task == task) stop(context)
+    }
+
+    @Synchronized fun stopFromDialog(context: Context, pulse: ActivePulse, future: Boolean) {
+        if (active !== pulse) return
+        if (future) setVibrationMuted(context, pulse.task, true)
+        else stop(context)
+    }
+
     const val DISMISS = "com.tasklens.app.DISMISS"
     const val MUTE = "com.tasklens.app.MUTE"
 
@@ -109,34 +130,40 @@ object NotificationFactory {
 
     @Synchronized fun dismiss(context: Context, id: Int) {
         NotificationManagerCompat.from(context).cancel(id)
-        if (activeId == id) stop(context)
+        if (active?.id == id) stop(context)
     }
 
-    @Volatile var activeUntil = 0L
-        private set
+    private val activeUntil: Long get() = active?.until ?: 0L
     @Volatile var onPulse: (() -> Unit)? = null
 
     @Synchronized fun stop(context: Context) {
-        if (activeUntil > android.os.SystemClock.elapsedRealtime()) motor(context).cancel()
-        activeUntil = 0L
+        val current = active
+        active = null
+        if (current != null && current.until > android.os.SystemClock.elapsedRealtime()) {
+            // 通知渠道和应用可能分别启动了振动，两者均需取消。
+            NotificationManagerCompat.from(context).cancel(current.id)
+            runCatching { runningMotor?.cancel() }
+        }
+        runningMotor = null
         onPulse?.invoke()
     }
 
     @Suppress("DEPRECATION")
-    @Synchronized fun pulse(context: Context, reminder: Boolean = false): String = runCatching {
+    @Synchronized fun pulse(context: Context, id: Int = -1, task: String = "", title: String = ""): String = runCatching {
         val state = readChannelState(context)
         val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
         val alarm = urgent(context)
         val filter = manager.currentInterruptionFilter
         val audio = requireNotNull(context.getSystemService(android.media.AudioManager::class.java))
-        val motor = motor(context)
+        val reminder = id > 0
+        val motor = motor(context.applicationContext)
         if (!reminder && activeUntil > android.os.SystemClock.elapsedRealtime()) {
             return "请先停止当前提醒"
         }
-        // 30 个周期，每周期 750 ms 振动、250 ms 间隔。最后一段后不再重复。
-        val timings = if (reminder) LongArray(60) {
-            when { it == 0 -> 0L; it % 2 == 1 -> 750L; else -> 250L }
-        } else pattern
+        // 有限波形由系统计时，退出应用也无需依靠 Dart 定时器终止。
+        val timings = if (reminder) longArrayOf(
+            0, 800, 250, 800, 250, 800, 250, 800, 250, 800
+        ) else pattern
         when {
             !motor.hasVibrator() -> "未检测到振动器"
             !vibrate(context) -> "请先打开应用内震动开关"
@@ -164,7 +191,8 @@ object NotificationFactory {
                     } else motor.vibrate(effect, attrs)
                 } else motor.vibrate(timings, -1, attrs)
                 if (reminder) {
-                    activeUntil = android.os.SystemClock.elapsedRealtime() + timings.sum()
+                    runningMotor = motor
+                    active = ActivePulse(id, task, title, android.os.SystemClock.elapsedRealtime() + timings.sum())
                     onPulse?.invoke()
                 }
                 "已请求三段振动。若无感觉，请检查系统通知振动强度和省电限制"
@@ -204,7 +232,13 @@ object NotificationFactory {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         val dismiss = actionIntent(DISMISS)
-        val notification = NotificationCompat.Builder(context, channelId(context))
+        val shouldPulse = vibrate(context) && !vibrationMuted(context, taskId)
+        if (!shouldPulse && vibrate(context)) {
+            val original = readChannelState(context)
+            if (!original.notificationsEnabled || original.importance == NotificationManager.IMPORTANCE_NONE) return
+        }
+        ensureChannel(context, shouldPulse)
+        val notification = NotificationCompat.Builder(context, channelId(context, shouldPulse))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title.ifBlank { "任务即将截止" })
             .setContentText(body.ifBlank { "请打开 TaskLens 查看任务详情" })
@@ -216,7 +250,7 @@ object NotificationFactory {
                     val stream = if (urgent(context)) android.media.AudioManager.STREAM_ALARM
                         else android.media.AudioManager.STREAM_NOTIFICATION
                     setSound(tone(context), stream)
-                    if (vibrate(context)) setVibrate(pattern)
+                    if (shouldPulse) setVibrate(pattern)
                 }
             }
             .addAction(R.drawable.ic_notification, "关闭本次", dismiss)
@@ -228,8 +262,7 @@ object NotificationFactory {
 
         try {
             NotificationManagerCompat.from(context).notify(platformNotificationId, notification)
-            activeId = platformNotificationId
-            pulse(context, reminder = true)
+            if (shouldPulse) pulse(context, platformNotificationId, taskId, title)
         } catch (_: SecurityException) {
             // Android 13+ 未授予 POST_NOTIFICATIONS 时安全忽略，不崩溃
         }

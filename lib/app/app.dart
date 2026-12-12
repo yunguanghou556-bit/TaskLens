@@ -24,6 +24,9 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
     super.initState();
     if (Platform.isAndroid) {
       shareBridge.setMethodCallHandler((call) async {
+        if (call.method == 'quietTask' && mounted) {
+          ref.invalidate(taskMutedProvider(call.arguments as String));
+        }
         if (call.method == 'muted') {
           await _applyMutes();
         }

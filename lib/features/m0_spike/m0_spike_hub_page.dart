@@ -760,7 +760,7 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        '当前为 TaskLens V1.0 M0 技术 Spike 阶段（仅验证原生构建、16 KB 对齐、离线 OCR、SQLite WAL 并发与 AlarmManager 投影校验，不包含完整业务 UI）。',
+        '当前为 TaskLens M0 技术 Spike 阶段（仅验证原生构建、16 KB 对齐、离线 OCR、SQLite WAL 并发与 AlarmManager 投影校验，不包含完整业务 UI）。',
         style: TextStyle(
           color: Theme.of(context).colorScheme.onPrimaryContainer,
         ),

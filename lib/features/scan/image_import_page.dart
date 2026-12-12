@@ -5,16 +5,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:tasklens/app/theme.dart';
-import 'package:tasklens/domain/services/batch_parser.dart';
 import 'package:tasklens/features/scan/batch_review.dart';
-import 'package:tasklens/domain/services/task_text_parser.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
-import 'package:tasklens/features/tasks/task_editor_page.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 
 class ImageImportPage extends ConsumerStatefulWidget {
@@ -28,7 +24,6 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
   final ImagePicker _picker = ImagePicker();
 
   String? _selectedAssetId;
-  String? _selectedRelativePath;
   File? _originalPrivateFile;
   File? _activeOcrFile;
   bool _busy = false;
@@ -142,7 +137,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     } on FormatException catch (e) {
       if (mounted) setState(() => _errorText = e.message);
     } catch (_) {
-      if (mounted) setState(() => _errorText = 'AI 识别失败，请检查网络和模型配置，或使用离线识别');
+      if (mounted) setState(() => _errorText = 'AI 识别失败，请检查网络和模型配置，或分享给手机 AI');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -184,7 +179,6 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
       if (!mounted) return;
       setState(() {
         _selectedAssetId = copied.id;
-        _selectedRelativePath = copied.relativePath;
         _originalPrivateFile = copied.privateFile;
         _activeOcrFile = copied.privateFile;
         _busy = false;
@@ -229,61 +223,6 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     setState(() {
       _activeOcrFile = _originalPrivateFile;
     });
-  }
-
-  Future<void> _runOcrAndNavigate({bool batch = false}) async {
-    final ocrTarget = _activeOcrFile;
-    if (ocrTarget == null || _busy) return;
-    setState(() {
-      _busy = true;
-      _errorText = null;
-    });
-
-    try {
-      final doc = await ref.read(ocrEngineProvider).recognize(ocrTarget);
-      if (!mounted) return;
-      if (!doc.isSuccess) {
-        setState(() {
-          _busy = false;
-          _errorText =
-              'OCR 识别失败 (${doc.errorCode})：${doc.errorMessage ?? "请重试或手动创建"}';
-        });
-        return;
-      }
-
-      final draft = TaskTextParser.parse(doc);
-      setState(() => _busy = false);
-      if (!mounted) return;
-      final entries = BatchParser.parse(doc);
-      if (batch ||
-          entries.length >= 2 ||
-          (entries.isNotEmpty && entries.first.notes.isNotEmpty)) {
-        final single = await Navigator.of(context).push<bool>(
-          MaterialPageRoute(
-            builder: (_) => BatchReview(
-              entries: entries,
-              assetId: _selectedAssetId,
-              image: ocrTarget,
-            ),
-          ),
-        );
-        if (!mounted || single != true) return;
-      }
-      await context.push(
-        '/task/new',
-        extra: TaskEditorArgs(
-          parsedDraft: draft,
-          sourceAssetId: _selectedAssetId,
-          sourceRelativePath: _selectedRelativePath,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _errorText = '识别过程异常: ${e.runtimeType}';
-      });
-    }
   }
 
   @override
@@ -375,20 +314,6 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                 label: const Text('分享给手机 AI · 免密钥'),
               ),
               _pasteButton(),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                ),
-                onPressed: _busy ? null : _runOcrAndNavigate,
-                icon: const Icon(Icons.document_scanner_rounded),
-                label: const Text('下一步：离线中文识别并核对'),
-              ),
-              TextButton.icon(
-                onPressed: _busy ? null : () => _runOcrAndNavigate(batch: true),
-                icon: const Icon(Icons.playlist_add),
-                label: const Text('一图多任务 · 批量核对与补录'),
-              ),
             ] else ...[
               _ImportActionCard(
                 icon: Icons.camera_alt_rounded,
@@ -444,7 +369,6 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                               onTap: () {
                                 setState(() {
                                   _selectedAssetId = asset.id;
-                                  _selectedRelativePath = asset.privatePath;
                                   _originalPrivateFile = file;
                                   _activeOcrFile = file;
                                 });
@@ -495,7 +419,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                       Text(
                         '• 支持学习通、雨课堂、教务系统、微信/QQ群通知截图；\n'
                         '• 建议保留任务名称与截止日期完整文字，避免过小字号；\n'
-                        '• AI 识别需确认后发送图片，离线识别无需联网。',
+                        '• AI 识别需确认后发送图片，粘贴回复在本机解析。',
                         style: TextStyle(fontSize: 12, height: 1.5),
                       ),
                     ],

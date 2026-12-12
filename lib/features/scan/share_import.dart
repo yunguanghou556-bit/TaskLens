@@ -8,7 +8,7 @@ import 'package:tasklens/features/scan/batch_review.dart';
 import 'package:tasklens/services/vision.dart';
 
 const sharePrompt =
-    '请逐项提取图片中的考试、作业和待办。只输出纯文本，每行一条，格式为 任务名 | YYYY-MM-DD HH:mm | 备注。考试用开考时间，备注包含考场与结束时间。忽略剩余天数，不补全被截断的名称。没有截止日期填“待定”，只有日期填 YYYY-MM-DD。不要表头、编号或说明。';
+    '请逐项提取图片中的考试、作业和待办。只输出纯文本，每条任务前加【任务】，独占一行，格式为【任务】 任务名 | YYYY-MM-DD HH:mm | 备注。考试用开考时间，备注包含考场与结束时间。忽略剩余天数，不补全被截断的名称。没有截止日期填“待定”，只有日期填 YYYY-MM-DD。不要表头、编号或说明。';
 const shareBridge = MethodChannel('tasklens/share');
 
 Future<void> shareImage(File image) async {
@@ -34,6 +34,43 @@ Future<void> shareImage(File image) async {
   });
 }
 
+// 有些聊天应用复制回复时会把整张表压成一行。以日期列定位每一项。
+Iterable<String> _taskRows(String input) sync* {
+  final dates = RegExp(
+    r'\|\s*(?:20\d\d[年./-]\d{1,2}[月./-]\d{1,2}日?(?:[ T（(]*\d{1,2}[:：]\d{2})?|待定|未指定|未知|无)\s*(?=\||$)',
+  );
+  final normalized = input
+      .replaceAll('｜', '|')
+      .replaceAll('**', '')
+      .replaceAll('【任务】', '\n')
+      .replaceAll(RegExp(r'[\r\u2028\u2029]'), '\n');
+  for (final line in normalized.split('\n')) {
+    final matches = dates.allMatches(line).toList();
+    var start = 0;
+    for (var i = 1; i < matches.length; i++) {
+      final from = matches[i - 1].end;
+      final bridge = line.substring(from, matches[i].start).trimRight();
+      // 优先保留完整考场和结束时间，即使后面紧接着下一门课程。
+      final endTime = RegExp(
+        r'(?:结束(?:时间)?\s*[:：]?\s*)?\d{1,2}[:：]\d{2}',
+      ).allMatches(bridge).lastOrNull;
+      final separator = RegExp(
+        r'\|\s*\||[；;]|(?:^|\s)\d+[、.]\s*',
+      ).allMatches(bridge).lastOrNull;
+      final lastPipe = bridge.lastIndexOf('|');
+      final space = RegExp(r'\s+').allMatches(bridge).lastOrNull;
+      final offset = lastPipe > 0
+          ? lastPipe + 1
+          : separator?.end ?? endTime?.end ?? space?.end ?? (lastPipe + 1);
+      if (offset >= bridge.length) continue;
+      final cut = from + offset;
+      yield line.substring(start, cut);
+      start = cut;
+    }
+    yield line.substring(start);
+  }
+}
+
 List<BatchEntry> parseShared(String text, DateTime now) {
   if (text.trimLeft().startsWith('{') || text.contains('"tasks"')) {
     try {
@@ -43,7 +80,7 @@ List<BatchEntry> parseShared(String text, DateTime now) {
     }
   }
   final entries = <BatchEntry>[];
-  for (final line in text.split('\n')) {
+  for (final line in _taskRows(text)) {
     final parts = line
         .replaceAll('｜', '|')
         .replaceAll('**', '')
@@ -138,7 +175,7 @@ class _ShareImportState extends State<ShareImport> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('一行一个任务，用竖线分隔。时间不明时填“待定”，默认 1 天后。'),
+        const Text('支持多条任务，用竖线分隔各字段。时间不明填“待定”，默认 1 天后。'),
         const SizedBox(height: 8),
         const SelectableText(
           '大学物理 | 2027-01-09 19:00 | 博2-B203\n实验报告 | 待定 | 提交电子版',

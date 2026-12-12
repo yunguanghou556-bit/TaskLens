@@ -88,7 +88,7 @@ class _PrivacyPermissionsPageState extends ConsumerState<PrivacyPermissionsPage>
             child: ListTile(
               title: Text('本地优先隐私承诺'),
               subtitle: Text(
-                '任务保存在本机。离线识别不上传截图。使用 AI 时，仅在你确认或主动分享后发送图片。密钥保存在设备安全存储中。',
+                '任务保存在本机。粘贴的回复在本机解析。使用 AI 时，仅在你确认或主动分享后发送图片。密钥保存在设备安全存储中。',
               ),
             ),
           ),
