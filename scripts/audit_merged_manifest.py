@@ -8,10 +8,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-EXPECTED_PACKAGE = "com.tasklens.app"
-if (os.getenv("GITHUB_REF") == "refs/heads/codex/android-batch-reminders"
-        and os.getenv("GITHUB_WORKFLOW") == "TaskLens Android CI"):
-    EXPECTED_PACKAGE += ".preview"
+EXPECTED_PACKAGE = "com.tasklens.mobile"
+if os.getenv("GITHUB_EVENT_NAME") == "pull_request" or not os.getenv("GITHUB_ACTIONS"):
+    EXPECTED_PACKAGE += ".unsignedtest" if not os.getenv("ANDROID_KEYSTORE_PATH") else ""
 REQUIRED_PERMISSIONS = [
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.SCHEDULE_EXACT_ALARM",

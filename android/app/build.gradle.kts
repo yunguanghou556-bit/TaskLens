@@ -1,4 +1,6 @@
 import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -15,6 +17,20 @@ val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
     !keyAliasEnv.isNullOrBlank() &&
     !keyPasswordEnv.isNullOrBlank()
 
+// Keep unsigned local builds separate. Never deliver a release with a different key.
+if (hasReleaseSigning) {
+    val store = KeyStore.getInstance("JKS")
+    File(requireNotNull(keystorePath)).inputStream().use {
+        store.load(it, requireNotNull(keystorePassword).toCharArray())
+    }
+    val cert = requireNotNull(store.getCertificate(keyAliasEnv))
+    val fingerprint = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        .joinToString("") { "%02X".format(it) }
+    check(fingerprint == "B5348D2C1DAC277797C826E617D546AAF21F740C4FDF0335F4CF3B63DEE8AA53") {
+        "TaskLens signing certificate mismatch"
+    }
+}
+
 android {
     namespace = "com.tasklens.app"
     compileSdk = 36
@@ -30,11 +46,9 @@ android {
     }
 
     defaultConfig {
-        // Install the CI preview alongside existing local-only installations.
-        val preview = System.getenv("GITHUB_REF") == "refs/heads/codex/android-batch-reminders" &&
-            System.getenv("GITHUB_WORKFLOW") == "TaskLens Android CI"
-        applicationId = if (preview) "com.tasklens.app.preview" else "com.tasklens.app"
-        manifestPlaceholders["taskLensLabel"] = if (preview) "TaskLens 测试版" else "TaskLens"
+        // Test and official builds share an update identity, separate from legacy debug installs.
+        applicationId = "com.tasklens.mobile"
+        manifestPlaceholders["taskLensLabel"] = if (flutter.versionName.startsWith("0.")) "TaskLens 测试版" else "TaskLens"
         minSdk = 23
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -54,7 +68,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
+            if (!hasReleaseSigning) applicationIdSuffix = ".unsignedtest"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
