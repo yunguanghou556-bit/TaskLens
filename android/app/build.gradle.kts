@@ -30,7 +30,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.tasklens.app"
+        // Install the CI preview alongside existing local-only installations.
+        val preview = System.getenv("GITHUB_REF") == "refs/heads/codex/android-batch-reminders" &&
+            System.getenv("GITHUB_WORKFLOW") == "TaskLens Android CI"
+        applicationId = if (preview) "com.tasklens.app.preview" else "com.tasklens.app"
+        manifestPlaceholders["taskLensLabel"] = if (preview) "TaskLens 测试版" else "TaskLens"
         minSdk = 23
         targetSdk = 36
         versionCode = flutter.versionCode
