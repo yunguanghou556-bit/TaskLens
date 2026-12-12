@@ -70,6 +70,23 @@ class TaskDetailPage extends ConsumerWidget {
           ...offsets,
         };
         var custom = '';
+        String? error;
+        var fieldVersion = 0;
+        bool addMinutes() {
+          if (custom.trim().isEmpty) return true;
+          final minutes = int.tryParse(custom.trim()) ?? 0;
+          if (minutes < 1 || minutes > 43200) {
+            error = '请输入 1 到 43200 之间的分钟数';
+            return false;
+          }
+          choices.add(minutes * 60);
+          offsets.add(minutes * 60);
+          custom = '';
+          error = null;
+          fieldVersion++;
+          return true;
+        }
+
         final saved = await showDialog<bool>(
           context: context,
           builder: (dialog) => StatefulBuilder(
@@ -96,22 +113,20 @@ class TaskDetailPage extends ConsumerWidget {
                       }),
                     ),
                   TextField(
+                    key: ValueKey(fieldVersion),
                     keyboardType: TextInputType.number,
                     onChanged: (v) => custom = v,
                     decoration: InputDecoration(
                       labelText: '自定义提前分钟',
                       hintText: '1 至 43200',
+                      errorText: error,
                       suffixIcon: IconButton(
                         tooltip: '添加',
                         icon: const Icon(Icons.add),
                         onPressed: () {
-                          final minutes = int.tryParse(custom) ?? 0;
-                          if (minutes > 0 && minutes <= 43200) {
-                            refresh(() {
-                              choices.add(minutes * 60);
-                              offsets.add(minutes * 60);
-                            });
-                          }
+                          refresh(() {
+                            addMinutes();
+                          });
                         },
                       ),
                     ),
@@ -124,7 +139,13 @@ class TaskDetailPage extends ConsumerWidget {
                   child: const Text('取消'),
                 ),
                 FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
+                  onPressed: () {
+                    if (addMinutes()) {
+                      Navigator.pop(dialog, true);
+                    } else {
+                      refresh(() {});
+                    }
+                  },
                   child: const Text('保存'),
                 ),
               ],
@@ -227,7 +248,18 @@ class TaskDetailPage extends ConsumerWidget {
     final storage = ref.read(privateAssetStorageProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('任务详情')),
+      appBar: AppBar(
+        leading: BackButton(
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/tasks');
+            }
+          },
+        ),
+        title: const Text('任务详情'),
+      ),
       body: SafeArea(
         child: tasksAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -505,7 +537,13 @@ class TaskDetailPage extends ConsumerWidget {
                             await ref
                                 .read(taskActionsProvider)
                                 .deleteTask(task.id);
-                            if (context.mounted) context.pop();
+                            if (context.mounted) {
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go('/tasks');
+                              }
+                            }
                           }
                         },
                         icon: const Icon(Icons.delete_outline, size: 18),

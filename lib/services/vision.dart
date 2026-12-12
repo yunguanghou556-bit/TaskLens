@@ -37,7 +37,10 @@ class VisionConfig {
   );
   static Future<void> clear() => _storage.delete(key: 'vision');
 
-  Future<List<BatchEntry>> analyze(File image) async {
+  Future<({List<BatchEntry> entries, String summary})> analyze(
+    File image,
+  ) async {
+    final elapsed = Stopwatch()..start();
     if (await image.length() > 8 * 1024 * 1024) {
       throw const FormatException('图片超过 8 MB，请裁剪后再试');
     }
@@ -99,7 +102,18 @@ class VisionConfig {
         final choice =
             (data['choices'] as List<dynamic>).first as Map<String, dynamic>;
         final message = choice['message'] as Map<String, dynamic>;
-        return parseTasks(message['content'] as String, now);
+        final entries = parseTasks(message['content'] as String, now);
+        final usage = data['usage'];
+        final count = usage is Map<String, dynamic>
+            ? usage['total_tokens']
+            : null;
+        final summary = [
+          '${provider.label} · $model',
+          '${(elapsed.elapsedMilliseconds / 1000).toStringAsFixed(1)} 秒',
+          if (count is int) '$count tokens',
+          '识别到 ${entries.length} 项',
+        ].join(' · ');
+        return (entries: entries, summary: summary);
       } catch (_) {
         throw const FormatException('模型结果无法解析，请重试或改用离线识别');
       }

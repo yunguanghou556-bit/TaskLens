@@ -126,13 +126,14 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
         ),
       );
       if (!mounted || confirmed != true) return;
-      final entries = await config.analyze(image);
+      final response = await config.analyze(image);
       if (!mounted) return;
       await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => BatchReview(
             ai: true,
-            entries: entries,
+            summary: response.summary,
+            entries: response.entries,
             assetId: _selectedAssetId,
             image: image,
           ),

@@ -6,6 +6,7 @@ import 'package:tasklens/features/tasks/task_providers.dart';
 
 class BatchReview extends ConsumerStatefulWidget {
   const BatchReview({
+    this.summary,
     this.ai = false,
     required this.entries,
     required this.assetId,
@@ -15,6 +16,7 @@ class BatchReview extends ConsumerStatefulWidget {
   final List<BatchEntry> entries;
   final String? assetId;
   final File? image;
+  final String? summary;
   final bool ai;
   @override
   ConsumerState<BatchReview> createState() => _BatchReviewState();
@@ -100,6 +102,12 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (widget.summary != null)
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: const Text('API 识别完成'),
+                  subtitle: Text(widget.summary!),
+                ),
               if (widget.image != null)
                 ExpansionTile(
                   title: const Text('展开截图对照'),

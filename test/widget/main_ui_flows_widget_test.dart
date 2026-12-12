@@ -163,10 +163,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('提醒设置'), findsOneWidget);
       expect(find.text('隐私与权限'), findsOneWidget);
+      expect(find.text('数据管理'), findsNothing);
 
       await tester.tap(find.text('隐私与权限'));
       await tester.pumpAndSettle();
       expect(find.text('本地优先隐私承诺'), findsOneWidget);
+      expect(find.textContaining('POST_NOTIFICATIONS'), findsNothing);
       expect(find.text('M0 开发者技术诊断台'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());

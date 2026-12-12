@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:tasklens/features/tasks/task_detail_page.dart';
+import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -279,7 +281,7 @@ void main() {
   );
 
   testWidgets(
-    'DeepLink initial taskId routes to DeepLinkTaskPage and disposes cleanly',
+    'DeepLink initial taskId routes to TaskDetailPage and disposes cleanly',
     (tester) async {
       const fakePath =
           '/data/user/0/com.tasklens.app/databases/tasklens.sqlite';
@@ -299,6 +301,7 @@ void main() {
             reminderGatewayProvider.overrideWithValue(gateway),
             ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
             initialDeepLinkTaskIdProvider.overrideWithValue('task-deep-999'),
+            tasksStreamProvider.overrideWith((ref) => Stream.value(const [])),
           ],
           child: const TaskLensApp(),
         ),
@@ -307,8 +310,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(gateway.deepLinkHandler, isNotNull);
-      expect(find.text('M0 通知深链验证'), findsOneWidget);
-      expect(find.text('传递的 taskId: task-deep-999'), findsOneWidget);
+      expect(find.text('任务详情'), findsOneWidget);
+      expect(
+        tester.widget<TaskDetailPage>(find.byType(TaskDetailPage)).taskId,
+        'task-deep-999',
+      );
+      expect(find.text('任务不存在或已被删除'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
