@@ -23,6 +23,36 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
   TaskSortMode _sortMode = TaskSortMode.deadlineAsc;
   String _query = '';
 
+  Future<void> _confirmDelete(TaskItem task) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('删除任务？'),
+        content: Text('将删除「${task.title}」并取消相关提醒。此操作无法撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      await ref.read(taskActionsProvider).deleteTask(task.id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('删除或清理提醒失败，请核对任务列表')));
+      }
+    }
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -224,6 +254,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                           itemBuilder: (context, index) {
                             final task = filtered[index];
                             return TaskCard(
+                              onLongPress: () => _confirmDelete(task),
                               task: task,
                               nowLocal: nowLocal,
                               onTap: () => context.push('/task/${task.id}'),

@@ -61,7 +61,15 @@ object AlarmScheduler {
         val exactAllowed = canScheduleExactAlarms(context)
         if (exactAllowed) {
             try {
-                alarmManager.setExactAndAllowWhileIdle(
+                if (NotificationFactory.urgent(context)) {
+                    val show = PendingIntent.getActivity(
+                        context, 0, Intent(context, com.tasklens.app.MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE
+                    )
+                    alarmManager.setAlarmClock(
+                        AlarmManager.AlarmClockInfo(triggerAtUtcMs, show), pendingIntent
+                    )
+                } else alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtUtcMs,
                     pendingIntent

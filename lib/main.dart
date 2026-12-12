@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:tasklens/services/reminders/android_delivery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -27,6 +28,7 @@ Future<void> main() async {
   final database = AppDatabase.openAtPath(canonicalPath);
   String? initialTaskId;
   if (Platform.isAndroid) {
+    await AndroidDelivery.sync(await database.loadReminderPreferences());
     initialTaskId = await gateway.consumeInitialDeepLinkTaskId();
   }
 

@@ -38,7 +38,7 @@ class _DateMatch {
 /// 将 OCR 原始识别结果与语义结构化解析彻底分离，便于单元验证与人工核对。
 class TaskTextParser {
   static final RegExp _isoDateTimeRegex = RegExp(
-    r'(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*(?:[T\s](\d{1,2})[:：](\d{2})(?:[:：]\d{2})?)?',
+    r'(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*(?:[T\s(（](\d{1,2})[:：](\d{2})(?:[:：]\d{2})?)?',
   );
   static final RegExp _monthDayRegex = RegExp(
     r'(\d{1,2})[月/.](\d{1,2})日?\s*(?:(\d{1,2})[:：](\d{2}))?',

@@ -4,6 +4,8 @@ import 'package:tasklens/data/database/app_database.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:tasklens/services/reminders/android_delivery.dart';
+import 'package:tasklens/domain/services/batch_parser.dart';
 import 'package:uuid/uuid.dart';
 
 final tasksStreamProvider = StreamProvider<List<TaskItem>>((ref) {
@@ -65,6 +67,44 @@ class TaskActionsController {
 
   final Ref _ref;
   static const Uuid _uuid = Uuid();
+
+  Future<bool> createBatch(List<BatchEntry> entries, String? assetId) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final prefs = await db.loadReminderPreferences();
+    final start = DateTime.now();
+    final zone = start.timeZoneName;
+    await db.transaction(() async {
+      for (final entry in entries) {
+        if (!entry.deadline.isAfter(start) || entry.title.trim().isEmpty) {
+          throw ArgumentError();
+        }
+        await db.createTask(
+          taskId: _uuid.v4(),
+          title: entry.title,
+          description: entry.notes,
+          startAtUtcMs: start.millisecondsSinceEpoch,
+          startZoneId: zone,
+          startTimeOrigin: 'default_now',
+          deadlineAtUtcMs: entry.deadline.millisecondsSinceEpoch,
+          deadlineZoneId: zone,
+          reminderOffsetsSeconds: prefs.defaultOffsetsSeconds,
+          remindersEnabled: prefs.remindersEnabled,
+          sourceAssetId: assetId,
+          evidenceText: entry.evidence,
+        );
+      }
+    });
+    _ref.invalidate(sourceAssetsProvider);
+    _ref.invalidate(referencedAssetIdsProvider);
+    if (!prefs.remindersEnabled) return true;
+    try {
+      final result = await gateway.reconcile();
+      return result.status == 'ok' && result.failedCount == 0;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<String> createTask({
     required String title,
@@ -191,6 +231,9 @@ class TaskActionsController {
   Future<void> saveReminderPreferences(ReminderPreferences prefs) async {
     await _ref.read(appDatabaseProvider).saveReminderPreferences(prefs);
     _ref.invalidate(reminderPreferencesProvider);
+    await AndroidDelivery.sync(prefs);
+    _ref.invalidate(permissionStateProvider);
+    await _ref.read(reminderGatewayProvider).reconcile();
   }
 
   Future<void> resetStatsBaseline() async {

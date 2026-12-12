@@ -20,22 +20,40 @@ data class ChannelStateSnapshot(
 )
 
 object NotificationFactory {
-    const val CHANNEL_ID = "task_deadline_reminders"
+    private val pattern = longArrayOf(0, 450, 220, 450, 220, 650)
+    fun preferences(context: Context) =
+        context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE)
+
+    fun urgent(context: Context) = preferences(context).getBoolean("urgent", false)
+    private fun vibrate(context: Context) = preferences(context).getBoolean("vibrate", true)
+    fun channelId(context: Context): String {
+        val base = if (urgent(context)) "task_alarm" else "task_deadline_reminders"
+        return if (vibrate(context)) base else base + "_sound_only"
+    }
+
+    private fun tone(context: Context) = if (urgent(context))
+        android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
+    else android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
     const val EXTRA_TASK_ID = "task_id"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
+        if (manager.getNotificationChannel(channelId(context)) != null) {
             return
         }
         val channel = NotificationChannel(
-            CHANNEL_ID,
-            "任务截止提醒",
+            channelId(context),
+            (if (urgent(context)) "截止闹钟" else "任务截止提醒") +
+                (if (vibrate(context)) "（振动）" else "（仅声音）"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "TaskLens 截止时间到期前提醒通知（声音与震动由系统通知渠道控制）"
-            enableVibration(true)
+            val usage = if (urgent(context)) android.media.AudioAttributes.USAGE_ALARM
+                else android.media.AudioAttributes.USAGE_NOTIFICATION
+            setSound(tone(context), android.media.AudioAttributes.Builder().setUsage(usage).build())
+            if (vibrate(context)) vibrationPattern = pattern
+            enableVibration(vibrate(context))
             enableLights(true)
         }
         manager.createNotificationChannel(channel)
@@ -50,11 +68,11 @@ object NotificationFactory {
                 channelExists = true,
                 importance = NotificationManagerCompat.IMPORTANCE_HIGH,
                 hasSound = true,
-                vibrationEnabled = true
+                vibrationEnabled = vibrate(context)
             )
         }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = manager.getNotificationChannel(CHANNEL_ID)
+        val channel = manager.getNotificationChannel(channelId(context))
         return if (channel == null) {
             ChannelStateSnapshot(
                 notificationsEnabled = notificationsEnabled,
@@ -93,14 +111,21 @@ object NotificationFactory {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelId(context))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title.ifBlank { "任务即将截止" })
             .setContentText(body.ifBlank { "请打开 TaskLens 查看任务详情" })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { "请打开 TaskLens 查看任务详情" }))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .apply {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    val stream = if (urgent(context)) android.media.AudioManager.STREAM_ALARM
+                        else android.media.AudioManager.STREAM_NOTIFICATION
+                    setSound(tone(context), stream)
+                    if (vibrate(context)) setVibrate(pattern)
+                }
+            }
             .setAutoCancel(true)
             .setContentIntent(tapPendingIntent)
             .build()

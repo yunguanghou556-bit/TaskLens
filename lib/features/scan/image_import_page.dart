@@ -6,6 +6,8 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:tasklens/app/theme.dart';
+import 'package:tasklens/domain/services/batch_parser.dart';
+import 'package:tasklens/features/scan/batch_review.dart';
 import 'package:tasklens/domain/services/task_text_parser.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:tasklens/features/tasks/task_editor_page.dart';
@@ -134,6 +136,20 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
       final draft = TaskTextParser.parse(doc);
       setState(() => _busy = false);
       if (!mounted) return;
+      final entries = BatchParser.parse(doc);
+      if (entries.length >= 2 ||
+          (entries.isNotEmpty && entries.first.notes.isNotEmpty)) {
+        final single = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => BatchReview(
+              entries: entries,
+              assetId: _selectedAssetId,
+              image: ocrTarget,
+            ),
+          ),
+        );
+        if (!mounted || single != true) return;
+      }
       await context.push(
         '/task/new',
         extra: TaskEditorArgs(

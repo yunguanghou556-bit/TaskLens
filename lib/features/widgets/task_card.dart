@@ -68,11 +68,13 @@ class TaskCard extends StatelessWidget {
     required this.task,
     required this.onTap,
     required this.onToggleCompleted,
+    this.onLongPress,
     this.nowLocal,
     super.key,
   });
 
   final TaskItem task;
+  final VoidCallback? onLongPress;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggleCompleted;
   final DateTime? nowLocal;
@@ -93,6 +95,7 @@ class TaskCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(

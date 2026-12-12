@@ -1,0 +1,24 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:tasklens/domain/entities/task_models.dart';
+
+class AndroidDelivery {
+  static const _channel = MethodChannel('com.tasklens.app/reminder_gateway');
+  static Future<void> sync(ReminderPreferences prefs) async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('configureDelivery', {
+      'urgent': prefs.urgentAlarmModeEnabled,
+      'vibrate': prefs.vibrationEnabled,
+    });
+  }
+
+  static Future<bool> hasAutoStartShortcut() async =>
+      Platform.isAndroid &&
+      await _channel.invokeMethod<bool>('hasAutoStartShortcut') == true;
+  static Future<bool> openSettings({bool auto = false}) async =>
+      Platform.isAndroid &&
+      await _channel.invokeMethod<bool>('openBackgroundSettings', {
+            'auto': auto,
+          }) ==
+          true;
+}

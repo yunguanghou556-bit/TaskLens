@@ -137,6 +137,27 @@ class ReminderMethodChannel(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val context = activity.applicationContext
         when (call.method) {
+            "hasAutoStartShortcut" -> result.success(
+                Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
+            )
+            "configureDelivery" -> {
+                NotificationFactory.preferences(context).edit()
+                    .putBoolean("urgent", call.argument<Boolean>("urgent") == true)
+                    .putBoolean("vibrate", call.argument<Boolean>("vibrate") != false)
+                    .apply()
+                NotificationFactory.ensureChannel(context)
+                result.success(null)
+            }
+            "openBackgroundSettings" -> {
+                val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + context.packageName))
+                val target = if (call.argument<Boolean>("auto") == true)
+                    Intent().setClassName("com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity")
+                else details
+                result.success(runCatching { activity.startActivity(target) }.isSuccess ||
+                    runCatching { activity.startActivity(details) }.isSuccess)
+            }
             "getDatabaseCanonicalPath" -> {
                 result.success(ProjectionReader.getCanonicalPath(context))
             }
@@ -166,7 +187,7 @@ class ReminderMethodChannel(
                         "postNotificationsGranted" to postNotificationsGranted,
                         "shouldShowNotificationRationale" to shouldShowRationale,
                         "exactAlarmAllowed" to exactAllowed,
-                        "channelId" to NotificationFactory.CHANNEL_ID,
+                        "channelId" to NotificationFactory.channelId(context),
                         "channelExists" to channelState.channelExists,
                         "channelImportance" to channelState.importance,
                         "channelHasSound" to channelState.hasSound,
@@ -277,7 +298,7 @@ class ReminderMethodChannel(
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        putExtra(Settings.EXTRA_CHANNEL_ID, NotificationFactory.CHANNEL_ID)
+                        putExtra(Settings.EXTRA_CHANNEL_ID, NotificationFactory.channelId(context))
                     }
                 } else {
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

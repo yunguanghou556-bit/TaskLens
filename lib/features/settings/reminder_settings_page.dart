@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:tasklens/services/reminders/android_delivery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tasklens/app/theme.dart';
@@ -14,7 +16,31 @@ class ReminderSettingsPage extends ConsumerStatefulWidget {
       _ReminderSettingsPageState();
 }
 
-class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
+class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
+    with WidgetsBindingObserver {
+  bool _auto = false;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(permissionStateProvider);
+    }
+  }
+
+  Future<void> _open({bool auto = false}) async {
+    final opened = await AndroidDelivery.openSettings(auto: auto);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请在系统设置中找到 TaskLens 的应用信息')));
+    }
+  }
+
   static const List<int> _presetOffsetsSeconds =
       ReminderPlanner.defaultPresetOffsetsSeconds;
 
@@ -23,13 +49,16 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   Future<void> _load() async {
+    final auto = await AndroidDelivery.hasAutoStartShortcut();
     final loaded = await ref.read(reminderPreferencesProvider.future);
     if (!mounted) return;
     setState(() {
+      _auto = auto;
       _prefs = loaded;
     });
   }
@@ -224,6 +253,36 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                     child: Column(
                       children: [
                         ListTile(
+                          leading: const Icon(Icons.schedule),
+                          title: const Text('精确闹钟'),
+                          subtitle: Text(
+                            permAsync.value?.exactAlarmAllowed == true
+                                ? '已允许'
+                                : '未确认授权，提醒可能延迟，点击检查',
+                          ),
+                          onTap: () => ref
+                              .read(reminderGatewayProvider)
+                              .requestExactAlarmAccess(),
+                        ),
+                        if (Platform.isAndroid)
+                          ListTile(
+                            leading: const Icon(Icons.battery_saver_outlined),
+                            title: const Text('后台运行与省电设置'),
+                            subtitle: const Text(
+                              '若锁屏或划掉应用后提醒延迟，请检查应用电池限制、后台运行和自启动权限',
+                            ),
+                            onTap: () => _open(),
+                          ),
+                        if (_auto)
+                          ListTile(
+                            leading: const Icon(Icons.power_settings_new),
+                            title: const Text('小米后台自启动'),
+                            subtitle: const Text(
+                              '请允许 TaskLens 自启动。若跳转失败，请在系统设置搜索“自启动”',
+                            ),
+                            onTap: () => _open(auto: true),
+                          ),
+                        ListTile(
                           leading: const Icon(Icons.music_note_outlined),
                           title: const Text('提醒声音与横幅'),
                           subtitle: permAsync.when(
@@ -242,7 +301,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                         SwitchListTile(
                           secondary: const Icon(Icons.vibration_rounded),
                           title: const Text('震动'),
-                          subtitle: const Text('本地偏好记录（最终受系统通知渠道控制）'),
+                          subtitle: const Text('切换振动渠道，实际效果受系统振动和勿扰设置影响'),
                           value: prefs.vibrationEnabled,
                           onChanged: (val) =>
                               _save(prefs.copyWith(vibrationEnabled: val)),
@@ -250,9 +309,9 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage> {
                         const Divider(height: 1),
                         SwitchListTile(
                           secondary: const Icon(Icons.alarm_rounded),
-                          title: const Text('高优先级强闹钟偏好（M2 预览开关）'),
+                          title: const Text('使用系统闹钟提醒'),
                           subtitle: const Text(
-                            '已记录偏好；独立 USAGE_ALARM 强闹钟渠道将在 M2 完整接入',
+                            '所有提醒节点使用闹钟音量。允许精确闹钟后，系统可能显示下一次闹钟',
                           ),
                           value: prefs.urgentAlarmModeEnabled,
                           onChanged: (val) => _save(

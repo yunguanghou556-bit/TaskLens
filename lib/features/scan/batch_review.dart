@@ -1,0 +1,168 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tasklens/domain/services/batch_parser.dart';
+import 'package:tasklens/features/tasks/task_providers.dart';
+
+class BatchReview extends ConsumerStatefulWidget {
+  const BatchReview({
+    required this.entries,
+    required this.assetId,
+    required this.image,
+    super.key,
+  });
+  final List<BatchEntry> entries;
+  final String? assetId;
+  final File image;
+  @override
+  ConsumerState<BatchReview> createState() => _BatchReviewState();
+}
+
+class _BatchReviewState extends ConsumerState<BatchReview> {
+  bool saving = false;
+  @override
+  void initState() {
+    super.initState();
+    for (final item in widget.entries) {
+      item.selected = item.deadline.isAfter(DateTime.now());
+    }
+  }
+
+  Future<void> _pick(BatchEntry item) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: item.deadline,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2101),
+    );
+    if (!mounted || date == null) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(item.deadline),
+    );
+    if (!mounted || time == null) return;
+    setState(
+      () => item.deadline = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      ),
+    );
+  }
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _save(List<BatchEntry> selected) async {
+    if (selected.any(
+      (e) => e.title.trim().isEmpty || !e.deadline.isAfter(DateTime.now()),
+    )) {
+      _message('请填写勾选任务的名称，并选择未来的截止时间');
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      final ok = await ref
+          .read(taskActionsProvider)
+          .createBatch(selected, widget.assetId);
+      if (!mounted) return;
+      _message(ok ? '已创建 ${selected.length} 个任务' : '任务已保存，部分提醒排期失败，请检查提醒设置');
+      Navigator.pop(context, false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      _message('批量保存失败，请检查日期后重试');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.entries.where((e) => e.selected).toList();
+    return PopScope(
+      canPop: !saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('核对识别结果'),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(context, true),
+              child: const Text('单条编辑'),
+            ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: saving,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ExpansionTile(
+                title: const Text('展开截图对照'),
+                children: [InteractiveViewer(child: Image.file(widget.image))],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  '勾选要创建的任务，点击时间可修改。考试按开考时间提醒，使用默认提醒设置。请核对截断的课程名和考场。',
+                ),
+              ),
+              for (final item in widget.entries)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Checkbox(
+                              value: item.selected,
+                              onChanged: (value) =>
+                                  setState(() => item.selected = value == true),
+                            ),
+                            Expanded(
+                              child: TextFormField(
+                                initialValue: item.title,
+                                onChanged: (v) => item.title = v,
+                                decoration: const InputDecoration(
+                                  labelText: '任务名称',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.event),
+                          title: Text(
+                            item.deadline.toString().substring(0, 16),
+                          ),
+                          trailing: const Icon(Icons.edit_calendar),
+                          onTap: () => _pick(item),
+                        ),
+                        TextFormField(
+                          initialValue: item.notes,
+                          onChanged: (v) => item.notes = v,
+                          decoration: const InputDecoration(
+                            labelText: '考场、结束时间或备注',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.all(16),
+          child: FilledButton(
+            onPressed: saving || selected.isEmpty
+                ? null
+                : () => _save(selected),
+            child: Text(saving ? '保存中…' : '创建 ${selected.length} 个任务'),
+          ),
+        ),
+      ),
+    );
+  }
+}
