@@ -333,7 +333,7 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                           subtitle: const Text('按当前提醒方式测试三段振动'),
                           onTap: () async {
                             final message = await AndroidDelivery.testPulse();
-                            if (mounted) {
+                            if (context.mounted) {
                               ScaffoldMessenger.of(
                                 context,
                               ).showSnackBar(SnackBar(content: Text(message)));
