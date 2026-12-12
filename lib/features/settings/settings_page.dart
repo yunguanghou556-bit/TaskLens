@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tasklens/features/settings/vision_settings.dart';
 import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
@@ -30,6 +31,15 @@ class SettingsPage extends ConsumerWidget {
                     title: '提醒设置',
                     subtitle: '提醒节点、声音与震动',
                     onTap: () => context.push('/settings/reminders'),
+                  ),
+                  const Divider(height: 1),
+                  _SettingsTile(
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'AI 截图识别',
+                    subtitle: '豆包或 DeepSeek · 模型和密钥',
+                    onTap: () => Navigator.of(context).push<bool>(
+                      MaterialPageRoute(builder: (_) => const VisionSettings()),
+                    ),
                   ),
                   const Divider(height: 1),
                   _SettingsTile(
@@ -112,7 +122,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              '面向大学生的本地优先任务与截止提醒助手。任务、截图与离线中文 OCR 均默认仅保存在本地设备，不上传云端。',
+              '面向大学生的本地优先任务与截止提醒助手。支持离线 OCR，也可确认后发送截图给所选 AI 服务。',
               style: TextStyle(fontSize: 13, height: 1.5),
             ),
           ],

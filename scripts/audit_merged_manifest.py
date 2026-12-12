@@ -14,9 +14,12 @@ REQUIRED_PERMISSIONS = [
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.VIBRATE",
+    "android.permission.INTERNET",
 ]
 FORBIDDEN_PERMISSIONS = [
-    "android.permission.INTERNET",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.ACCESS_FINE_LOCATION",
 ]
 REQUIRED_BACKUP_DOMAINS = {"database", "sharedpref", "file", "root"}
 
@@ -185,6 +188,8 @@ def main() -> int:
         full_backup = None
         data_extraction = None
     else:
+        if attr(app_node, "usesCleartextTraffic") != "false":
+            hard_failures.append("Cleartext traffic must be disabled")
         allow_backup = attr(app_node, "allowBackup")
         full_backup = attr(app_node, "fullBackupContent")
         data_extraction = attr(app_node, "dataExtractionRules")

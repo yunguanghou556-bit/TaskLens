@@ -1,3 +1,5 @@
+import 'package:tasklens/features/settings/vision_settings.dart';
+import 'package:tasklens/services/vision.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +31,66 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
   File? _activeOcrFile;
   bool _busy = false;
   String? _errorText;
+
+  Future<void> _analyze() async {
+    final image = _activeOcrFile;
+    if (_busy || image == null) return;
+    setState(() {
+      _busy = true;
+      _errorText = null;
+    });
+    try {
+      var config = await VisionConfig.load();
+      if (!mounted) return;
+      if (config == null) {
+        final saved = await Navigator.of(
+          context,
+        ).push<bool>(MaterialPageRoute(builder: (_) => const VisionSettings()));
+        if (!mounted || saved != true) return;
+        config = await VisionConfig.load();
+      }
+      if (!mounted || config == null) return;
+      final provider = config.provider.label;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('发送给 $provider 识别？'),
+          content: Text(
+            '将把上方当前图片和本地时间发给 $provider，可能产生 API 费用。请先裁掉敏感信息。未识别到截止日期时默认 1 天后，可逐条修改。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('发送并识别'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final entries = await config.analyze(image);
+      if (!mounted) return;
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => BatchReview(
+            ai: true,
+            entries: entries,
+            assetId: _selectedAssetId,
+            image: image,
+          ),
+        ),
+      );
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _errorText = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _errorText = 'AI 识别失败，请检查网络和模型配置，或使用离线识别');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _pickImage(ImageSource source) async {
     if (_busy) return;
@@ -247,8 +309,13 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: TaskLensColors.brandPurple,
+                onPressed: _busy ? null : _analyze,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('AI 识别任务与截止时间'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
                 onPressed: _busy ? null : _runOcrAndNavigate,
@@ -365,7 +432,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                       Text(
                         '• 支持学习通、雨课堂、教务系统、微信/QQ群通知截图；\n'
                         '• 建议保留任务名称与截止日期完整文字，避免过小字号；\n'
-                        '• 所有识别均在本地离线完成，原图仅保存在 App 私有目录。',
+                        '• AI 识别需确认后发送图片，离线识别无需联网。',
                         style: TextStyle(fontSize: 12, height: 1.5),
                       ),
                     ],

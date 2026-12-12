@@ -140,6 +140,7 @@ class ReminderMethodChannel(
             "hasAutoStartShortcut" -> result.success(
                 Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
             )
+            "testPulse" -> result.success(NotificationFactory.pulse(context))
             "configureDelivery" -> {
                 NotificationFactory.preferences(context).edit()
                     .putBoolean("urgent", call.argument<Boolean>("urgent") == true)

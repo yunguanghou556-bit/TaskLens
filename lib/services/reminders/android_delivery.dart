@@ -4,6 +4,14 @@ import 'package:tasklens/domain/entities/task_models.dart';
 
 class AndroidDelivery {
   static const _channel = MethodChannel('com.tasklens.app/reminder_gateway');
+  static Future<String> testPulse() async {
+    try {
+      return await _channel.invokeMethod<String>('testPulse') ?? '无法检测振动器';
+    } catch (_) {
+      return '此设备暂不支持振动检测';
+    }
+  }
+
   static Future<void> sync(ReminderPreferences prefs) async {
     if (!Platform.isAndroid) return;
     await _channel.invokeMethod<void>('configureDelivery', {

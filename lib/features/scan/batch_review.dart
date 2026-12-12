@@ -6,6 +6,7 @@ import 'package:tasklens/features/tasks/task_providers.dart';
 
 class BatchReview extends ConsumerStatefulWidget {
   const BatchReview({
+    this.ai = false,
     required this.entries,
     required this.assetId,
     required this.image,
@@ -14,6 +15,7 @@ class BatchReview extends ConsumerStatefulWidget {
   final List<BatchEntry> entries;
   final String? assetId;
   final File image;
+  final bool ai;
   @override
   ConsumerState<BatchReview> createState() => _BatchReviewState();
 }
@@ -41,6 +43,7 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
       initialTime: TimeOfDay.fromDateTime(item.deadline),
     );
     if (!mounted || time == null) return;
+    item.timeHint = null;
     setState(
       () => item.deadline = DateTime(
         date.year,
@@ -85,10 +88,11 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
         appBar: AppBar(
           title: const Text('核对识别结果'),
           actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context, true),
-              child: const Text('单条编辑'),
-            ),
+            if (!widget.ai)
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(context, true),
+                child: const Text('单条编辑'),
+              ),
           ],
         ),
         body: AbsorbPointer(
@@ -133,6 +137,9 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.event),
+                          subtitle: item.timeHint == null
+                              ? null
+                              : Text(item.timeHint!),
                           title: Text(
                             item.deadline.toString().substring(0, 16),
                           ),
@@ -157,12 +164,7 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
                   final now = DateTime.now();
                   setState(
                     () => widget.entries.add(
-                      BatchEntry(
-                        '',
-                        DateTime(now.year, now.month, now.day, 23, 59),
-                        '',
-                        '',
-                      ),
+                      BatchEntry('', now.add(const Duration(days: 1)), '', ''),
                     ),
                   );
                 },

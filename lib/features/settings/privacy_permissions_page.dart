@@ -154,8 +154,8 @@ class _PrivacyPermissionsPageState extends ConsumerState<PrivacyPermissionsPage>
                     ),
                     SizedBox(height: 8),
                     Text(
-                      '• Manifest 已移除 android.permission.INTERNET 权限；\n'
-                      '• 中文 OCR 离线模型本地运行，任务与截图仅保存在私有目录；\n'
+                      '• 联网识图需逐次确认，所选服务将收到当前图片和设备时间；\n'
+                      '• 离线 OCR 在本机运行，API Key 使用设备安全存储；\n'
                       '• allowBackup="false" 且已配置 Android 11-/12+ 备份排除规则。',
                       style: TextStyle(fontSize: 13, height: 1.5),
                     ),

@@ -92,6 +92,47 @@ object NotificationFactory {
         }
     }
 
+    @Suppress("DEPRECATION")
+    fun pulse(context: Context): String = runCatching {
+        val state = readChannelState(context)
+        val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+        val alarm = urgent(context)
+        val filter = manager.currentInterruptionFilter
+        val audio = requireNotNull(context.getSystemService(android.media.AudioManager::class.java))
+        val motor = if (Build.VERSION.SDK_INT >= 31) {
+            requireNotNull(context.getSystemService(android.os.VibratorManager::class.java)).defaultVibrator
+        } else context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        when {
+            !motor.hasVibrator() -> "未检测到振动器"
+            !vibrate(context) -> "请先打开应用内震动开关"
+            !state.notificationsEnabled || !state.vibrationEnabled ||
+                state.importance < NotificationManager.IMPORTANCE_DEFAULT ->
+                "请允许通知、提高通知重要性并开启渠道振动"
+            filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                !(alarm && filter == NotificationManager.INTERRUPTION_FILTER_ALARMS) ->
+                "勿扰模式已开启，未追加振动"
+            !alarm && audio.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT ->
+                "手机当前处于静音模式"
+            else -> {
+                val attrs = android.media.AudioAttributes.Builder().setUsage(
+                    if (alarm) android.media.AudioAttributes.USAGE_ALARM
+                    else android.media.AudioAttributes.USAGE_NOTIFICATION
+                ).build()
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val effect = android.os.VibrationEffect.createWaveform(
+                        pattern, intArrayOf(0, 255, 0, 255, 0, 255), -1
+                    )
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        motor.vibrate(effect, android.os.VibrationAttributes.Builder()
+                            .setUsage(if (alarm) android.os.VibrationAttributes.USAGE_ALARM
+                                else android.os.VibrationAttributes.USAGE_NOTIFICATION).build())
+                    } else motor.vibrate(effect, attrs)
+                } else motor.vibrate(pattern, -1, attrs)
+                "已请求三段振动。若无感觉，请检查系统通知振动强度和省电限制"
+            }
+        }
+    }.getOrDefault("振动请求失败，请检查系统设置")
+
     fun showReminderNotification(
         context: Context,
         platformNotificationId: Int,
@@ -132,6 +173,7 @@ object NotificationFactory {
 
         try {
             NotificationManagerCompat.from(context).notify(platformNotificationId, notification)
+            pulse(context)
         } catch (_: SecurityException) {
             // Android 13+ 未授予 POST_NOTIFICATIONS 时安全忽略，不崩溃
         }

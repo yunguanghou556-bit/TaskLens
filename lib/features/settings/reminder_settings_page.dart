@@ -321,12 +321,25 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                         SwitchListTile(
                           secondary: const Icon(Icons.vibration_rounded),
                           title: const Text('震动'),
-                          subtitle: const Text('切换振动渠道，实际效果受系统振动和勿扰设置影响'),
+                          subtitle: const Text('通知到达时请求三段振动，受系统声音和勿扰设置影响'),
                           value: prefs.vibrationEnabled,
                           onChanged: (val) =>
                               _save(prefs.copyWith(vibrationEnabled: val)),
                         ),
                         const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.vibration),
+                          title: const Text('立即测试振动'),
+                          subtitle: const Text('按当前提醒方式测试三段振动'),
+                          onTap: () async {
+                            final message = await AndroidDelivery.testPulse();
+                            if (mounted) {
+                              ScaffoldMessenger.of(
+                                context,
+                              ).showSnackBar(SnackBar(content: Text(message)));
+                            }
+                          },
+                        ),
                         SwitchListTile(
                           secondary: const Icon(Icons.alarm_rounded),
                           title: const Text('使用系统闹钟提醒'),

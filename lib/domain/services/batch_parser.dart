@@ -1,7 +1,14 @@
 import 'package:tasklens/domain/entities/ocr_models.dart';
 
 class BatchEntry {
-  BatchEntry(this.title, this.deadline, this.notes, this.evidence);
+  BatchEntry(
+    this.title,
+    this.deadline,
+    this.notes,
+    this.evidence, {
+    this.timeHint,
+  });
+  String? timeHint;
   String title;
   DateTime deadline;
   String notes;
@@ -13,7 +20,7 @@ class BatchParser {
   static final _date = RegExp(
     r'(?:(20\d\d)[年./-])?(\d{1,2})[月./-](\d{1,2})日?[\s(（T]*(\d{1,2}):(\d{2})(?:[-~至—–](\d{1,2}):(\d{2}))?',
   );
-  static final _noise = RegExp(r'剩余\d*天.*|考试倒计时.*|已结束考试.*');
+  static final _noise = RegExp(r'剩余.*|^\d+天$|(?<=[…⋯])\d+天?$|考试倒计时.*|已结束考试.*');
   static List<String> _rows(OcrDocument doc) {
     final lines = doc.blocks
         .expand((b) => b.lines)

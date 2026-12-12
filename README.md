@@ -8,7 +8,7 @@
 - **本地单一事实源**：Drift + `sqlite3` 3.x（固定数据库文件 `tasklens.sqlite`，启用外键与 WAL）
 - **离线中文 OCR**：`OcrEngine` 抽象 + Android ML Kit Text Recognition v2 Bundled 中文依赖（`com.google.mlkit:text-recognition-chinese:16.0.1`）
 - **原生提醒层**：Kotlin `AlarmManager` + `BroadcastReceiver` + `NotificationManager`（只读查询 `native_reminder_projection`，通过 `ReminderGateway` MethodChannel 桥接）
-- **隐私与备份边界**：默认零网络上传、不声明 `INTERNET` 权限、`android:allowBackup="false"`，并同时配置 Android 12+ `dataExtractionRules` 与 Android 11 及以下 `fullBackupContent`
+- **隐私与备份边界**：声明 `INTERNET` 用于可选的豆包或 DeepSeek 识图。只有点击确认才向所选服务发送当前图片和本地时间。API Key 使用设备安全存储，离线 OCR 继续可用，、`android:allowBackup="false"`，并同时配置 Android 12+ `dataExtractionRules` 与 Android 11 及以下 `fullBackupContent`
 
 ## 当前开发阶段
 
