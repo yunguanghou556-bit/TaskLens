@@ -153,6 +153,36 @@ class TaskActionsController {
     return taskId;
   }
 
+  Future<void> muteTask(String id, int revision) async {
+    final db = _ref.read(appDatabaseProvider);
+    final gateway = _ref.read(reminderGatewayProvider);
+    final ids = await db.transaction(() async {
+      final task = await db.getTaskById(id);
+      if (task == null ||
+          task.isCompleted ||
+          task.row.scheduleRevision != revision ||
+          task.reminders.isEmpty) {
+        return <int>[];
+      }
+      return db.updateTask(
+        taskId: id,
+        title: task.title,
+        courseName: task.courseName,
+        description: task.description,
+        startAtUtcMs: task.row.startAtUtcMs,
+        startZoneId: task.row.startZoneId,
+        startTimeOrigin: task.row.startTimeOrigin,
+        deadlineAtUtcMs: task.row.deadlineAtUtcMs,
+        deadlineZoneId: task.row.deadlineZoneId,
+        quadrant: task.quadrant,
+        remindersEnabled: false,
+      );
+    });
+    for (final oldId in ids) {
+      await gateway.cancel(oldId);
+    }
+  }
+
   Future<void> updateTask({
     required String taskId,
     required String title,

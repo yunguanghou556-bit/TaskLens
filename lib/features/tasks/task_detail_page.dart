@@ -385,6 +385,52 @@ class TaskDetailPage extends ConsumerWidget {
                                           )
                                           .join(' · '),
                               ),
+                              if (!task.isCompleted &&
+                                  task.reminders.any(
+                                    (r) =>
+                                        r.triggerAtUtcMs >
+                                        nowLocal.millisecondsSinceEpoch,
+                                  ))
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    icon: const Icon(
+                                      Icons.notifications_off_outlined,
+                                    ),
+                                    label: const Text('关闭此任务后续提醒'),
+                                    onPressed: () async {
+                                      try {
+                                        await ref
+                                            .read(taskActionsProvider)
+                                            .muteTask(
+                                              task.id,
+                                              task.row.scheduleRevision,
+                                            );
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                '已关闭后续提醒，可点提醒设置重新开启',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('关闭失败，请核对提醒设置'),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                                ),
                             ],
                           ),
                         ),

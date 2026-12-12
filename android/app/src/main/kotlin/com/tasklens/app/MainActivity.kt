@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.core.view.WindowCompat
 import com.tasklens.app.ocr.OcrDiagnosticChannel
 import com.tasklens.app.reminder.NotificationFactory
+import com.tasklens.app.reminder.ReminderReceiver
 import com.tasklens.app.reminder.ReminderMethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,15 +16,19 @@ class MainActivity : FlutterActivity() {
     private var stopDialog: android.app.AlertDialog? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refresh = Runnable { showStopButton() }
+    private val muteListener: () -> Unit = { shareChannel?.invokeMethod("muted", null) }
     private val listener: () -> Unit = { handler.post(refresh) }
 
     override fun onResume() {
         super.onResume()
+        ReminderReceiver.onMute = muteListener
+        muteListener()
         NotificationFactory.onPulse = listener
         showStopButton()
     }
 
     override fun onPause() {
+        if (ReminderReceiver.onMute === muteListener) ReminderReceiver.onMute = null
         if (NotificationFactory.onPulse === listener) NotificationFactory.onPulse = null
         handler.removeCallbacks(refresh)
         stopDialog?.dismiss()
@@ -86,6 +91,12 @@ class MainActivity : FlutterActivity() {
         ).also { bridge ->
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "pendingMutes" -> result.success(NotificationFactory.pending(this).all.keys.toList())
+                    "ackMute" -> {
+                        NotificationFactory.pending(this).edit()
+                            .remove(call.argument<String>("key")).apply()
+                        result.success(null)
+                    }
                     "receive" -> {
                         result.success(sharedText)
                         sharedText = null

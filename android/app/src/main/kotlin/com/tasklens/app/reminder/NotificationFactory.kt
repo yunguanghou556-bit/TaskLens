@@ -97,6 +97,21 @@ object NotificationFactory {
         requireNotNull(context.getSystemService(android.os.VibratorManager::class.java)).defaultVibrator
     } else context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
 
+    private var activeId = -1
+    const val DISMISS = "com.tasklens.app.DISMISS"
+    const val MUTE = "com.tasklens.app.MUTE"
+
+    fun pending(context: Context) =
+        context.getSharedPreferences("pending_reminder_mutes", Context.MODE_PRIVATE)
+
+    fun muted(context: Context, taskId: String, revision: Int) =
+        pending(context).contains("$revision:$taskId")
+
+    @Synchronized fun dismiss(context: Context, id: Int) {
+        NotificationManagerCompat.from(context).cancel(id)
+        if (activeId == id) stop(context)
+    }
+
     @Volatile var activeUntil = 0L
         private set
     @Volatile var onPulse: (() -> Unit)? = null
@@ -157,10 +172,11 @@ object NotificationFactory {
         }
     }.getOrDefault("振动请求失败，请检查系统设置")
 
-    fun showReminderNotification(
+    @Synchronized fun showReminderNotification(
         context: Context,
         platformNotificationId: Int,
         taskId: String,
+        revision: Int,
         title: String,
         body: String
     ) {
@@ -176,6 +192,18 @@ object NotificationFactory {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        if (muted(context, taskId, revision)) return
+        fun actionIntent(name: String): PendingIntent {
+            val target = Intent(context, ReminderReceiver::class.java).apply {
+                action = name
+                putExtra(AlarmScheduler.EXTRA_NOTIFICATION_ID, platformNotificationId)
+                putExtra(AlarmScheduler.EXTRA_SCHEDULE_REVISION, revision)
+                putExtra(EXTRA_TASK_ID, taskId)
+            }
+            return PendingIntent.getBroadcast(context, platformNotificationId, target,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        val dismiss = actionIntent(DISMISS)
         val notification = NotificationCompat.Builder(context, channelId(context))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title.ifBlank { "任务即将截止" })
@@ -191,12 +219,16 @@ object NotificationFactory {
                     if (vibrate(context)) setVibrate(pattern)
                 }
             }
+            .addAction(R.drawable.ic_notification, "关闭本次", dismiss)
+            .addAction(R.drawable.ic_notification, "关闭后续", actionIntent(MUTE))
+            .setDeleteIntent(dismiss)
             .setAutoCancel(true)
             .setContentIntent(tapPendingIntent)
             .build()
 
         try {
             NotificationManagerCompat.from(context).notify(platformNotificationId, notification)
+            activeId = platformNotificationId
             pulse(context, reminder = true)
         } catch (_: SecurityException) {
             // Android 13+ 未授予 POST_NOTIFICATIONS 时安全忽略，不崩溃

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,6 +116,41 @@ class _TestOcrEngine implements OcrEngine {
 }
 
 void main() {
+  test('关闭后续只影响指定版本的单项任务，不改变完成状态', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final gateway = _TestReminderGateway();
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        reminderGatewayProvider.overrideWithValue(gateway),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await db.close();
+    });
+    final actions = container.read(taskActionsProvider);
+    final now = DateTime.now();
+    Future<String> create(String name) => actions.createTask(
+      title: name,
+      startAtLocal: now,
+      startTimeOrigin: 'user',
+      deadlineAtLocal: now.add(const Duration(days: 2)),
+      reminderOffsetsSeconds: const [3600, 1800, 0],
+      remindersEnabled: true,
+    );
+    final first = await create('数电');
+    final second = await create('物理');
+    final revision = (await db.getTaskById(first))!.row.scheduleRevision;
+    await actions.muteTask(first, revision - 1);
+    expect(gateway.cancelled, isEmpty);
+    await actions.muteTask(first, revision);
+    final updated = (await db.getTaskById(first))!;
+    expect(updated.reminders, isEmpty);
+    expect(updated.isCompleted, isFalse);
+    expect((await db.getTaskById(second))!.reminders, hasLength(3));
+    expect(gateway.cancelled.toSet(), hasLength(3));
+  });
   testWidgets(
     'renders 5-tab navigation, empty dashboard, and navigates across all tabs',
     (tester) async {

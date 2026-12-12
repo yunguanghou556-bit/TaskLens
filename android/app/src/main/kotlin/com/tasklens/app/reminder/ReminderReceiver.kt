@@ -9,9 +9,6 @@ import java.util.concurrent.Executors
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != AlarmScheduler.ACTION_REMINDER_TRIGGER) {
-            return
-        }
 
         val notificationId = intent.getIntExtra(AlarmScheduler.EXTRA_NOTIFICATION_ID, -1)
         val intentRevision = intent.getIntExtra(AlarmScheduler.EXTRA_SCHEDULE_REVISION, -1)
@@ -21,6 +18,30 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         val appContext = context.applicationContext
+        if (intent.action == NotificationFactory.DISMISS) {
+            NotificationFactory.dismiss(appContext, notificationId)
+            return
+        }
+        if (intent.action == NotificationFactory.MUTE) {
+            val task = intent.getStringExtra(NotificationFactory.EXTRA_TASK_ID) ?: return
+            NotificationFactory.dismiss(appContext, notificationId)
+            val result = goAsync()
+            executor.execute {
+                try {
+                    // 仅保存待处理操作，Flutter 下次同步时按任务版本写入 Drift。
+                    NotificationFactory.pending(appContext).edit()
+                        .putBoolean("$intentRevision:$task", true).commit()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onMute?.invoke()
+                    }
+                    ProjectionReader.readFutureActiveProjections(appContext, System.currentTimeMillis())
+                        .getOrNull()?.filter { it.taskId == task && it.scheduleRevision == intentRevision }
+                        ?.forEach { AlarmScheduler.cancel(appContext, it.platformNotificationId) }
+                } finally { result.finish() }
+            }
+            return
+        }
+        if (intent.action != AlarmScheduler.ACTION_REMINDER_TRIGGER) return
         val pendingResult = goAsync()
         executor.execute {
             try {
@@ -63,6 +84,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     context = context,
                     platformNotificationId = record.platformNotificationId,
                     taskId = record.taskId,
+                    revision = record.scheduleRevision,
                     title = record.titleSnapshot,
                     body = record.bodySnapshot
                 )
@@ -85,6 +107,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        @Volatile var onMute: (() -> Unit)? = null
         private const val TAG = "TaskLensReminderRx"
         private const val EARLY_DRIFT_TOLERANCE_MS = 5_000L
         private val executor = Executors.newSingleThreadExecutor()

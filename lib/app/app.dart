@@ -1,5 +1,6 @@
 import 'package:tasklens/features/scan/share_import.dart';
 import 'dart:async';
+import 'package:tasklens/features/tasks/task_providers.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,12 +24,16 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
     super.initState();
     if (Platform.isAndroid) {
       shareBridge.setMethodCallHandler((call) async {
+        if (call.method == 'muted') {
+          await _applyMutes();
+        }
         if (call.method == 'incoming') {
           await _receive();
         }
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
+          unawaited(_applyMutes());
           unawaited(_receive());
         }
       });
@@ -46,6 +51,27 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
           .catchError((_) => throw StateError('startup_reconcile_failed'))
           .then<void>((_) {}, onError: (_) {}),
     );
+  }
+
+  Future<void> _applyMutes() async {
+    try {
+      final keys =
+          await shareBridge.invokeListMethod<String>('pendingMutes') ?? [];
+      for (final key in keys) {
+        if (!mounted) return;
+        final split = key.indexOf(':');
+        if (split < 1) continue;
+        await ref
+            .read(taskActionsProvider)
+            .muteTask(
+              key.substring(split + 1),
+              int.parse(key.substring(0, split)),
+            );
+        await shareBridge.invokeMethod<void>('ackMute', {'key': key});
+      }
+    } catch (_) {
+      // 未确认的关闭操作仍由原生层拦截，在下次回到前台时重试。
+    }
   }
 
   Future<void> _receive() async {

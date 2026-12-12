@@ -144,6 +144,7 @@ object AlarmScheduler {
         var failedCount = 0
 
         for (record in records) {
+            if (NotificationFactory.muted(context, record.taskId, record.scheduleRevision)) continue
             val outcome = upsert(
                 context = context,
                 platformNotificationId = record.platformNotificationId,
