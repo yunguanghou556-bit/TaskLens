@@ -252,6 +252,25 @@ class _ReminderSettingsPageState extends ConsumerState<ReminderSettingsPage>
                   Card(
                     child: Column(
                       children: [
+                        if (permAsync.value?.canShowNotifications == false)
+                          ListTile(
+                            leading: const Icon(
+                              Icons.notifications_off_outlined,
+                            ),
+                            title: const Text('系统通知或当前渠道已关闭'),
+                            subtitle: const Text('点击检查通知权限，否则可能无法收到提醒'),
+                            onTap: () async {
+                              final gateway = ref.read(reminderGatewayProvider);
+                              if (permAsync.value?.postNotificationsGranted ==
+                                  false) {
+                                await gateway.requestNotificationPermission();
+                              } else {
+                                await gateway.openAppNotificationSettings();
+                              }
+                              if (mounted)
+                                ref.invalidate(permissionStateProvider);
+                            },
+                          ),
                         ListTile(
                           leading: const Icon(Icons.schedule),
                           title: const Text('精确闹钟'),

@@ -150,6 +150,25 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
                     ),
                   ),
                 ),
+              if (widget.entries.isEmpty)
+                const Text('未匹配到完整的名称和日期时间，可对照截图手动补录。'),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final now = DateTime.now();
+                  setState(
+                    () => widget.entries.add(
+                      BatchEntry(
+                        '',
+                        DateTime(now.year, now.month, now.day, 23, 59),
+                        '',
+                        '',
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('补录一条任务'),
+              ),
             ],
           ),
         ),

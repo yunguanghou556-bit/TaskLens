@@ -113,7 +113,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     });
   }
 
-  Future<void> _runOcrAndNavigate() async {
+  Future<void> _runOcrAndNavigate({bool batch = false}) async {
     final ocrTarget = _activeOcrFile;
     if (ocrTarget == null || _busy) return;
     setState(() {
@@ -137,7 +137,8 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
       setState(() => _busy = false);
       if (!mounted) return;
       final entries = BatchParser.parse(doc);
-      if (entries.length >= 2 ||
+      if (batch ||
+          entries.length >= 2 ||
           (entries.isNotEmpty && entries.first.notes.isNotEmpty)) {
         final single = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
@@ -253,6 +254,11 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                 onPressed: _busy ? null : _runOcrAndNavigate,
                 icon: const Icon(Icons.document_scanner_rounded),
                 label: const Text('下一步：离线中文识别并核对'),
+              ),
+              TextButton.icon(
+                onPressed: _busy ? null : () => _runOcrAndNavigate(batch: true),
+                icon: const Icon(Icons.playlist_add),
+                label: const Text('一图多任务 · 批量核对与补录'),
               ),
             ] else ...[
               _ImportActionCard(
