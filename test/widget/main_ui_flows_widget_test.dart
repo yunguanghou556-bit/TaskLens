@@ -164,6 +164,12 @@ void main() {
       await tester.tap(find.text('四象限'));
       await tester.pumpAndSettle();
       expect(find.text('重要且紧急'), findsOneWidget);
+      expect(find.text('项待完成'), findsNWidgets(4));
+      await tester.tap(find.text('重要且紧急'));
+      await tester.pumpAndSettle();
+      expect(find.text('这个象限暂无待办任务'), findsOneWidget);
+      await tester.tap(find.text('返回四象限'));
+      await tester.pumpAndSettle();
       expect(find.text('未分类任务 (0)'), findsOneWidget);
 
       await tester.tap(find.text('统计'));

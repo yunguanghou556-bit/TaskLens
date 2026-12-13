@@ -433,6 +433,28 @@ class AppDatabase extends _$AppDatabase {
 
   // ==================== M1 正式业务 DAO 方法 ====================
 
+  Stream<List<int>> watchQuadrantCounts() =>
+      customSelect(
+        'SELECT tasklens_counts(quadrant) AS totals FROM tasks WHERE is_completed = 0',
+        readsFrom: {tasks},
+      ).watchSingle().map(
+        (row) => (jsonDecode(row.read<String>('totals')) as List<dynamic>)
+            .cast<int>(),
+      );
+
+  Stream<List<TaskRow>> watchUnclassified() =>
+      (select(tasks)
+            ..where(
+              (t) =>
+                  t.isCompleted.equals(false) &
+                  (t.quadrant.isNull() |
+                      t.quadrant.isNotIn(
+                        TaskQuadrant.values.map((q) => q.code),
+                      )),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.deadlineAtUtcMs)]))
+          .watch();
+
   Stream<List<TaskItem>> watchAllTasks() {
     return customSelect(
       'SELECT 1',

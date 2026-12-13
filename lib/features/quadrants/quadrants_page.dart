@@ -1,3 +1,5 @@
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:tasklens/data/database/app_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,12 +8,20 @@ import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:tasklens/features/widgets/task_card.dart';
 
+final quadrantCountsProvider = StreamProvider.autoDispose<List<int>>(
+  (ref) => ref.watch(appDatabaseProvider).watchQuadrantCounts(),
+);
+final unclassifiedProvider = StreamProvider.autoDispose<List<TaskRow>>(
+  (ref) => ref.watch(appDatabaseProvider).watchUnclassified(),
+);
+
 class QuadrantsPage extends ConsumerWidget {
   const QuadrantsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tasksAsync = ref.watch(tasksStreamProvider);
+    final tasksAsync = ref.watch(unclassifiedProvider);
+    final counts = ref.watch(quadrantCountsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -28,79 +38,45 @@ class QuadrantsPage extends ConsumerWidget {
         child: tasksAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, _) => Center(child: Text('加载失败: ${err.runtimeType}')),
-          data: (allItems) {
-            final pending = allItems.where((t) => !t.isCompleted).toList();
-            final byQuadrant = <TaskQuadrant, List<TaskItem>>{
-              for (final q in TaskQuadrant.values)
-                q: pending.where((t) => t.quadrant == q).toList(),
-            };
-            final unclassified = pending
-                .where((t) => t.quadrant == null)
-                .toList();
-
+          data: (unclassified) {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 Text(
-                  '长按下方任务可拖拽放入象限；新任务默认不分类，由您自主决定重要与紧急性。',
+                  '长按未分类任务拖入象限，点击象限查看待办。',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _QuadrantDropZone(
-                        quadrant: TaskQuadrant.q1,
-                        icon: Icons.alarm_on_rounded,
-                        tasks: byQuadrant[TaskQuadrant.q1] ?? const [],
-                        onDropTask: (taskId) => ref
-                            .read(taskActionsProvider)
-                            .updateQuadrant(taskId, TaskQuadrant.q1),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuadrantDropZone(
-                        quadrant: TaskQuadrant.q2,
-                        icon: Icons.event_note_rounded,
-                        tasks: byQuadrant[TaskQuadrant.q2] ?? const [],
-                        onDropTask: (taskId) => ref
-                            .read(taskActionsProvider)
-                            .updateQuadrant(taskId, TaskQuadrant.q2),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _QuadrantDropZone(
-                        quadrant: TaskQuadrant.q3,
-                        icon: Icons.bolt_rounded,
-                        tasks: byQuadrant[TaskQuadrant.q3] ?? const [],
-                        onDropTask: (taskId) => ref
-                            .read(taskActionsProvider)
-                            .updateQuadrant(taskId, TaskQuadrant.q3),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuadrantDropZone(
-                        quadrant: TaskQuadrant.q4,
-                        icon: Icons.spa_outlined,
-                        tasks: byQuadrant[TaskQuadrant.q4] ?? const [],
-                        onDropTask: (taskId) => ref
-                            .read(taskActionsProvider)
-                            .updateQuadrant(taskId, TaskQuadrant.q4),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 14),
+                counts.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (_, _) => const Text('暂时无法读取象限数量'),
+                  data: (totals) => Column(
+                    children: [
+                      for (var row = 0; row < 2; row++) ...[
+                        if (row > 0) const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            for (final q
+                                in TaskQuadrant.values
+                                    .skip(row * 2)
+                                    .take(2)) ...[
+                              if (q.index.isOdd) const SizedBox(width: 10),
+                              Expanded(
+                                child: _QuadrantDropZone(
+                                  quadrant: q,
+                                  count: totals[q.index],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 18),
                 DragTarget<String>(
@@ -137,7 +113,7 @@ class QuadrantsPage extends ConsumerWidget {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: Text(
-                                '暂无未分类待办任务（拖拽任务到此处可取消分类）',
+                                '暂无未分类任务，可在象限内调整分类',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Theme.of(
@@ -171,176 +147,217 @@ class QuadrantsPage extends ConsumerWidget {
 }
 
 class _QuadrantDropZone extends ConsumerWidget {
-  const _QuadrantDropZone({
-    required this.quadrant,
-    required this.icon,
-    required this.tasks,
-    required this.onDropTask,
-  });
-
+  const _QuadrantDropZone({required this.quadrant, required this.count});
   final TaskQuadrant quadrant;
-  final IconData icon;
-  final List<TaskItem> tasks;
-  final ValueChanged<String> onDropTask;
-
+  final int count;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = TaskLensColors.quadrantAccent(quadrant);
     final tint = TaskLensColors.quadrantTint(quadrant);
-
+    const icons = [
+      Icons.alarm_on_rounded,
+      Icons.event_note_rounded,
+      Icons.bolt_rounded,
+      Icons.spa_outlined,
+    ];
     return DragTarget<String>(
-      onAcceptWithDetails: (details) => onDropTask(details.data),
-      builder: (context, candidateData, _) {
-        final isHovering = candidateData.isNotEmpty;
-        return Container(
-          constraints: const BoxConstraints(minHeight: 168),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: isHovering ? 0.95 : 0.65),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isHovering ? accent : accent.withValues(alpha: 0.25),
-              width: isHovering ? 2 : 1,
+      onAcceptWithDetails: (d) =>
+          ref.read(taskActionsProvider).updateQuadrant(d.data, quadrant),
+      builder: (context, candidates, _) {
+        final active = candidates.isNotEmpty;
+        final radius = BorderRadius.circular(20);
+        return Material(
+          key: ValueKey('zone-${quadrant.code}'),
+          color: tint.withValues(alpha: active ? 1 : 0.72),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(
+              color: accent.withValues(alpha: active ? 1 : 0.25),
+              width: active ? 2 : 1,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 18, color: accent),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      quadrant.label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ],
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+              MaterialPageRoute(
+                builder: (_) => QuadrantTasksPage(quadrant: quadrant),
               ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Text(
-                    '${tasks.length}',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    quadrant.actionHint,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (tasks.isEmpty)
-                Text(
-                  '长按拖拽任务至此',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                )
-              else
-                ...tasks.map(
-                  (task) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: LongPressDraggable<String>(
-                      data: task.id,
-                      feedback: Material(
-                        elevation: 6,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          width: 170,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            task.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => context.push('/task/${task.id}'),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  task.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              PopupMenuButton<String>(
-                                padding: EdgeInsets.zero,
-                                iconSize: 16,
-                                tooltip: '调整分类',
-                                onSelected: (code) {
-                                  ref
-                                      .read(taskActionsProvider)
-                                      .updateQuadrant(
-                                        task.id,
-                                        TaskQuadrant.fromCode(code),
-                                      );
-                                },
-                                itemBuilder: (_) => [
-                                  ...TaskQuadrant.values.map(
-                                    (q) => PopupMenuItem(
-                                      value: q.code,
-                                      child: Text('${q.code} · ${q.label}'),
-                                    ),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: '',
-                                    child: Text('移回未分类'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+            ),
+            child: SizedBox(
+              height: 134,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
                 ),
-            ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icons[quadrant.index], color: accent, size: 22),
+                        const Spacer(),
+                        Icon(
+                          active
+                              ? Icons.add_circle_outline
+                              : Icons.chevron_right_rounded,
+                          color: accent,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          quadrant.label,
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              '$count',
+                              style: const TextStyle(
+                                fontSize: 30,
+                                height: 1.15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '项待完成',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: accent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+class QuadrantTasksPage extends ConsumerWidget {
+  const QuadrantTasksPage({required this.quadrant, super.key});
+  final TaskQuadrant quadrant;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tasks = ref.watch(tasksStreamProvider);
+    final now = ref.watch(liveNowProvider).value;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(quadrant.label),
+        backgroundColor: TaskLensColors.quadrantTint(quadrant),
+      ),
+      body: SafeArea(
+        child: tasks.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => const Center(child: Text('任务加载失败')),
+          data: (all) {
+            final items = all
+                .where((t) => !t.isCompleted && t.quadrant == quadrant)
+                .toList();
+            if (items.isEmpty)
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      color: TaskLensColors.quadrantAccent(quadrant),
+                      size: 44,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('这个象限暂无待办任务'),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('返回四象限'),
+                    ),
+                  ],
+                ),
+              );
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('${items.length} 项待完成 · 按截止时间排序')),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                    itemCount: items.length,
+                    itemBuilder: (context, i) {
+                      final task = items[i];
+                      return Row(
+                        key: ValueKey(task.id),
+                        children: [
+                          Expanded(
+                            child: TaskCard(
+                              task: task,
+                              nowLocal: now,
+                              onTap: () => context.push('/task/${task.id}'),
+                              onToggleCompleted: (v) => ref
+                                  .read(taskActionsProvider)
+                                  .setCompleted(task.id, completed: v),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: '调整分类',
+                            onSelected: (code) => ref
+                                .read(taskActionsProvider)
+                                .updateQuadrant(
+                                  task.id,
+                                  TaskQuadrant.fromCode(code),
+                                ),
+                            itemBuilder: (_) => [
+                              for (final q in TaskQuadrant.values)
+                                if (q != quadrant)
+                                  PopupMenuItem(
+                                    value: q.code,
+                                    child: Text(q.label),
+                                  ),
+                              const PopupMenuItem(
+                                value: '',
+                                child: Text('移回未分类'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -352,7 +369,7 @@ class _DraggableTaskMiniCard extends StatelessWidget {
     required this.onPickQuadrant,
   });
 
-  final TaskItem task;
+  final TaskRow task;
   final VoidCallback onTap;
   final ValueChanged<TaskQuadrant?> onPickQuadrant;
 
@@ -406,7 +423,7 @@ class _DraggableTaskMiniCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '截止: ${formatDateTimeShort(task.deadlineAtLocal)}',
+                        '截止: ${formatDateTimeShort(DateTime.fromMillisecondsSinceEpoch(task.deadlineAtUtcMs))}',
                         style: TextStyle(
                           fontSize: 12,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,

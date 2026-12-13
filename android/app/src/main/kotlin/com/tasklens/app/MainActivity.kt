@@ -9,6 +9,11 @@ import com.tasklens.app.reminder.ReminderMethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
+private object NativeImage {
+    init { System.loadLibrary("tasklens_image") }
+    external fun prepare(bitmap: android.graphics.Bitmap): Int
+}
+
 class MainActivity : FlutterActivity() {
     private var shareChannel: io.flutter.plugin.common.MethodChannel? = null
     private var sharedText: String? = null
@@ -94,7 +99,7 @@ class MainActivity : FlutterActivity() {
         if (w <= 0 || h <= 0 || maxOf(w, h) > 4L * minOf(w, h)) return null
         if (bounds.outMimeType == "image/jpeg" &&
             android.media.ExifInterface(path).getAttributeInt("Orientation", 1) > 1) return null
-        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 }
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1; inMutable = true }
         while (maxOf(w,h) / options.inSampleSize >= 4096) options.inSampleSize *= 2
         val bitmap = android.graphics.BitmapFactory.decodeFile(path, options) ?: return null
         try {
@@ -102,8 +107,13 @@ class MainActivity : FlutterActivity() {
             val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap,
                 minOf(bitmap.width, (w * scale).toInt()), minOf(bitmap.height, (h * scale).toInt()), true)
             try {
+                // Work only on a decoded upload copy. Keep the original if it has transparency.
+                val quality = if (scaled.isMutable) {
+                    runCatching { NativeImage.prepare(scaled) }.getOrDefault(86)
+                } else 86
+                if (quality == 0) return null
                 val out = java.io.ByteArrayOutputStream()
-                return if (scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, out))
+                return if (scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out))
                     out.toByteArray() else null
             } finally {
                 if (scaled !== bitmap) scaled.recycle()
