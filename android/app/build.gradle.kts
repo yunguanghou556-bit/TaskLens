@@ -37,7 +37,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     externalNativeBuild {
-        ndkBuild { path = file("src/main/cpp/Android.mk") }
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
 
     compileOptions {
