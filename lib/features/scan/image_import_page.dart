@@ -105,9 +105,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text('发送给 $provider 识别？'),
-          content: Text(
-            '将把上方当前图片和本地时间发给 $provider，可能产生 API 费用。请先裁掉敏感信息。未识别到截止日期时默认 1 天后，可逐条修改。',
-          ),
+          content: Text('${config.notice}请先裁掉敏感信息。未识别到截止日期时默认 1 天后，可逐条修改。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog, false),

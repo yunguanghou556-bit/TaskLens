@@ -34,7 +34,7 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsTile(
                     icon: Icons.auto_awesome_outlined,
                     title: 'AI 截图识别',
-                    subtitle: '豆包或 DeepSeek · 模型和密钥',
+                    subtitle: '智谱免费识图、FreeLLMAPI、豆包、DeepSeek',
                     onTap: () => Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => const VisionSettings()),
                     ),
@@ -102,7 +102,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：0.1.1 测试版（2）',
+                  '版本：0.1.2 测试版（3）',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -203,7 +203,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 0.1.1 测试版（2） · 本地离线优先',
+                'TaskLens 0.1.2 测试版（3） · 本地离线优先',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

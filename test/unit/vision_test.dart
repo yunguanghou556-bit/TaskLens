@@ -4,6 +4,56 @@ import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/services/batch_parser.dart';
 
 void main() {
+  test('旧配置仍可用，免费入口不允许替换成付费模型', () {
+    final old = VisionConfig.decode({
+      'provider': 'deepseek',
+      'model': 'deepseek-flash',
+      'key': 'test',
+    });
+    expect(old.endpoint.host, 'api.deepseek.com');
+    const glm = VisionConfig(VisionProvider.glm, 'glm-4.6v-flashx', 'test');
+    expect(glm.endpoint.host, 'open.bigmodel.cn');
+    expect(
+      glm.requestBody('test', 'data:image/png;base64,AA==')['model'],
+      'glm-4.6v-flash',
+    );
+  });
+  test('网关只接受 HTTPS，统一拼接路径，支持自动视觉路由', () {
+    for (final suffix in ['', '/v1/', '/v1/chat/completions']) {
+      final config = VisionConfig(
+        VisionProvider.gateway,
+        'auto',
+        'test',
+        baseUrl: 'https://example.com/proxy$suffix',
+      );
+      expect(
+        config.endpoint.toString(),
+        'https://example.com/proxy/v1/chat/completions',
+      );
+      final body = config.requestBody('test', 'data:image/png;base64,AA==');
+      expect(body['model'], 'auto');
+      expect(body.containsKey('thinking'), false);
+      expect(body['messages'].toString(), contains('image_url'));
+      expect(VisionConfig.decode(config.record).endpoint, config.endpoint);
+    }
+    for (final url in [
+      '',
+      'http://example.com',
+      'https://user@host',
+      'https://host?key=x',
+      'https://host#x',
+    ]) {
+      expect(
+        () => VisionConfig(
+          VisionProvider.gateway,
+          'auto',
+          'test',
+          baseUrl: url,
+        ).endpoint,
+        throwsFormatException,
+      );
+    }
+  });
   test('AI 识别按开考时间、日期或 24 小时默认值生成待核对任务', () {
     final now = DateTime(2026, 12, 12, 21, 18);
     final entries = parseTasks(
