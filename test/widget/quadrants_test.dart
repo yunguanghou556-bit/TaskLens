@@ -1,3 +1,5 @@
+import 'package:drift/native.dart';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,58 @@ import 'package:tasklens/features/quadrants/quadrants_page.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 
 void main() {
+  testWidgets('拖入后仅更新数量，移回未分类恢复任务', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    await tester.runAsync(() async {
+      await db.createTask(
+        taskId: 'sample',
+        title: '实验报告',
+        startAtUtcMs: 0,
+        startZoneId: 'UTC',
+        startTimeOrigin: 'user',
+        deadlineAtUtcMs: DateTime(2099).millisecondsSinceEpoch,
+        deadlineZoneId: 'UTC',
+        remindersEnabled: false,
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: QuadrantsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final target = find.byKey(const ValueKey('zone-II'));
+    final before = tester.getSize(target);
+    final drag = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_indicator_rounded)),
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await drag.moveTo(tester.getCenter(target));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(target), before);
+    expect(find.text('实验报告'), findsNothing);
+    expect(
+      find.descendant(of: target, matching: find.text('1')),
+      findsOneWidget,
+    );
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(find.text('实验报告'), findsOneWidget);
+    await tester.tap(find.byTooltip('调整分类'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移回未分类'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('返回四象限'));
+    await tester.pumpAndSettle();
+    expect(find.text('实验报告'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.runAsync(db.close);
+  });
+
   testWidgets('象限高度不随数量变化，点开仅显示当前象限待办', (tester) async {
     final rows = [
       for (var i = 0; i < 14; i++)

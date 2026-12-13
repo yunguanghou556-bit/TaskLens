@@ -279,7 +279,7 @@ class QuadrantTasksPage extends ConsumerWidget {
             final items = all
                 .where((t) => !t.isCompleted && t.quadrant == quadrant)
                 .toList();
-            if (items.isEmpty)
+            if (items.isEmpty) {
               return Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -298,6 +298,7 @@ class QuadrantTasksPage extends ConsumerWidget {
                   ],
                 ),
               );
+            }
             return Column(
               children: [
                 Padding(
