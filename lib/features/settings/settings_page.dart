@@ -33,8 +33,8 @@ class SettingsPage extends ConsumerWidget {
                   const Divider(height: 1),
                   _SettingsTile(
                     icon: Icons.auto_awesome_outlined,
-                    title: 'AI 截图识别',
-                    subtitle: '智谱免费识图、FreeLLMAPI、豆包、DeepSeek',
+                    title: '云端识图（可选）',
+                    subtitle: '默认本机识别，无需密钥 · 可选智谱等服务',
                     onTap: () => Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => const VisionSettings()),
                     ),

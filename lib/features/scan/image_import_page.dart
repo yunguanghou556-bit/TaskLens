@@ -1,4 +1,4 @@
-import 'package:tasklens/features/settings/vision_settings.dart';
+import 'package:tasklens/domain/services/batch_parser.dart';
 import 'package:tasklens/services/vision.dart';
 import 'package:tasklens/features/scan/share_import.dart';
 import 'dart:io';
@@ -90,26 +90,33 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
       _errorText = null;
     });
     try {
-      var config = await VisionConfig.load();
-      if (!mounted) return;
-      if (config == null) {
-        final saved = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => const VisionSettings()));
-        if (!mounted || saved != true) return;
-        config = await VisionConfig.load();
+      VisionConfig? saved;
+      try {
+        saved = await VisionConfig.load();
+      } catch (_) {
+        // Secure storage unavailable: never send to a different service.
+        if (mounted) await _local(image, '无法读取云端配置，已使用本机识别');
+        return;
       }
-      if (!mounted || config == null) return;
-      final provider = config.provider.label;
+      if (!mounted) return;
+      final config = saved ?? VisionConfig.managed();
+      if (config == null) {
+        await _local(image, '本机识别 · 图片未上传');
+        return;
+      }
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: Text('发送给 $provider 识别？'),
-          content: Text('${config.notice}请先裁掉敏感信息。未识别到截止日期时默认 1 天后，可逐条修改。'),
+          title: Text('发送给 ${config.provider.label} 识别？'),
+          content: Text('${config.notice}请先裁掉敏感信息。服务不可用时，自动改用本机识别。'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
+              onPressed: () => Navigator.pop(dialog),
               child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('仅在本机'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
@@ -118,27 +125,65 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
           ],
         ),
       );
-      if (!mounted || confirmed != true) return;
-      final response = await config.analyze(image);
+      if (!mounted || confirmed == null) return;
+      if (!confirmed) {
+        await _local(image, '本机识别 · 图片未上传');
+        return;
+      }
+      final ({List<BatchEntry> entries, String summary}) response;
+      try {
+        response = await config.analyze(image);
+      } catch (e) {
+        if (mounted) {
+          await _local(
+            image,
+            '${e is FormatException ? e.message : "云端服务不可用"}，已改用本机识别',
+          );
+        }
+        return;
+      }
       if (!mounted) return;
-      await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => BatchReview(
-            ai: true,
-            summary: response.summary,
-            entries: response.entries,
-            assetId: _selectedAssetId,
-            image: image,
-          ),
-        ),
-      );
-    } on FormatException catch (e) {
-      if (mounted) setState(() => _errorText = e.message);
+      if (response.entries.isEmpty) {
+        await _local(image, '云端未提取到任务，已改用本机识别');
+      } else {
+        await _review(image, response.entries, response.summary);
+      }
     } catch (_) {
-      if (mounted) setState(() => _errorText = 'AI 识别失败，请检查网络和模型配置，或分享给手机 AI');
+      if (mounted) setState(() => _errorText = '未能识别图片，请尝试裁剪、分享给手机 AI 或手动录入。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _local(File image, String summary) async {
+    final doc = await ref.read(ocrEngineProvider).recognize(image);
+    if (!mounted) return;
+    final items = BatchParser.automatic(doc);
+    await _review(
+      image,
+      items,
+      doc.isSuccess
+          ? '$summary · ${items.length} 项'
+          : '$summary · 未能读取文字，可手动补录',
+    );
+  }
+
+  Future<void> _review(
+    File image,
+    List<BatchEntry> items,
+    String summary,
+  ) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BatchReview(
+          ai: true,
+          summary: summary,
+          entries: items,
+          assetId: _selectedAssetId,
+          image: image,
+        ),
+      ),
+    );
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -304,7 +349,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
               FilledButton.icon(
                 onPressed: _busy ? null : _analyze,
                 icon: const Icon(Icons.auto_awesome),
-                label: const Text('AI 识别任务与截止时间 · API'),
+                label: const Text('智能识别任务与截止时间'),
               ),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _share,
@@ -417,7 +462,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                       Text(
                         '• 支持学习通、雨课堂、教务系统、微信/QQ群通知截图；\n'
                         '• 建议保留任务名称与截止日期完整文字，避免过小字号；\n'
-                        '• AI 识别需确认后发送图片，粘贴回复在本机解析。',
+                        '• 无需配置即可本机识别。仅确认使用云端后才上传图片。',
                         style: TextStyle(fontSize: 12, height: 1.5),
                       ),
                     ],

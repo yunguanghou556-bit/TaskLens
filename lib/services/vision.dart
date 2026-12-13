@@ -28,8 +28,32 @@ class VisionConfig {
   final String model, key, baseUrl;
   static const _storage = FlutterSecureStorage();
 
+  // Only a non-secret developer proxy URL is allowed in the build.
+  static VisionConfig? managed({
+    String url = const String.fromEnvironment('TASKLENS_VISION_URL'),
+  }) {
+    if (url.isEmpty) return null;
+    final config = VisionConfig(
+      VisionProvider.glm,
+      VisionProvider.glm.defaultModel,
+      '',
+      baseUrl: url,
+    );
+    try {
+      config.endpoint;
+      return config;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  bool get viaProxy =>
+      provider == VisionProvider.glm && key.isEmpty && baseUrl.isNotEmpty;
+
   Uri get endpoint {
-    if (provider != VisionProvider.gateway) return Uri.parse(provider.url);
+    if (!viaProxy && provider != VisionProvider.gateway) {
+      return Uri.parse(provider.url);
+    }
     final raw = baseUrl.trim();
     final uri = Uri.tryParse(raw);
     if (uri == null ||
@@ -51,12 +75,14 @@ class VisionConfig {
 
   String get activeModel =>
       provider == VisionProvider.glm ? provider.defaultModel : model;
-  String get notice => switch (provider) {
-    VisionProvider.glm => '图片和本地时间将发送给智谱 $activeModel。当前免费，限流时不会切换到付费模型。',
-    VisionProvider.gateway =>
-      '图片和本地时间将经 ${endpoint.authority} 转发给网关选择的服务商。重试可能涉及多家服务商，费用取决于网关配置。',
-    _ => '图片和本地时间将发给 ${provider.label}，可能产生 API 费用。',
-  };
+  String get notice => viaProxy
+      ? '图片和本地时间将通过 ${endpoint.authority} 发送给智谱免费视觉模型。'
+      : switch (provider) {
+          VisionProvider.glm => '图片和本地时间将发送给智谱 $activeModel。当前免费，限流时不会切换到付费模型。',
+          VisionProvider.gateway =>
+            '图片和本地时间将经 ${endpoint.authority} 转发给网关选择的服务商。重试可能涉及多家服务商，费用取决于网关配置。',
+          _ => '图片和本地时间将发给 ${provider.label}，可能产生 API 费用。',
+        };
 
   Map<String, dynamic> get record => {
     'provider': provider.name,
@@ -85,7 +111,7 @@ class VisionConfig {
     if (map.isEmpty) return [];
     return [
       decode(map),
-      for (final other in (map['others'] as List? ?? []))
+      for (final other in (map['others'] as List<dynamic>? ?? []))
         decode(other as Map<String, dynamic>),
     ];
   }
@@ -169,7 +195,9 @@ class VisionConfig {
       final request = await client.postUrl(endpoint);
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
+      if (!viaProxy) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
+      }
       request.add(utf8.encode(payload));
       final response = await request.close();
       if (response.statusCode != 200) {
@@ -184,8 +212,9 @@ class VisionConfig {
           _ => '识图服务返回 ${response.statusCode}，请稍后重试',
         });
       }
-      if (provider == VisionProvider.gateway)
+      if (provider == VisionProvider.gateway) {
         routed = response.headers['x-routed-via']?.firstOrNull;
+      }
       return response.transform(utf8.decoder).join();
     }
 

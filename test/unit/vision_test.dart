@@ -4,6 +4,38 @@ import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/services/batch_parser.dart';
 
 void main() {
+  test('未开通云端时免配置，本机识别缺日期默认一天后', () {
+    expect(VisionConfig.managed(url: ''), isNull);
+    expect(VisionConfig.managed(url: 'http://example.com'), isNull);
+    final builtIn = VisionConfig.managed(url: 'https://example.com/v1')!;
+    expect(
+      builtIn.endpoint.toString(),
+      'https://example.com/v1/chat/completions',
+    );
+    expect(builtIn.key, isEmpty);
+    const doc = OcrDocument(
+      fullText: '提交实验报告',
+      blocks: [],
+      durationMs: 1,
+      engineId: 'test',
+    );
+    final item = BatchParser.automatic(
+      doc,
+      nowLocal: DateTime(2026, 12, 13, 9),
+    ).single;
+    expect(item.title, contains('实验报告'));
+    expect(item.deadline, DateTime(2026, 12, 14, 9));
+  });
+  test('本机识别多条考试和考场', () {
+    const doc = OcrDocument(
+      fullText:
+          '大学物理\n博2-B203\n2027-01-09 19:00-20:40\n数字逻辑\n博1-B101\n2027-01-10 09:00-10:30',
+      blocks: [],
+      durationMs: 1,
+      engineId: 'test',
+    );
+    expect(BatchParser.automatic(doc).map((e) => e.title), ['大学物理', '数字逻辑']);
+  });
   test('旧配置仍可用，免费入口不允许替换成付费模型', () {
     final old = VisionConfig.decode({
       'provider': 'deepseek',

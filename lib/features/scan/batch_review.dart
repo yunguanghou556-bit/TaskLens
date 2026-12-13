@@ -105,7 +105,7 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
               if (widget.summary != null)
                 ListTile(
                   leading: const Icon(Icons.check_circle_outline),
-                  title: const Text('API 识别完成'),
+                  title: const Text('识别结果'),
                   subtitle: Text(widget.summary!),
                 ),
               if (widget.image != null)

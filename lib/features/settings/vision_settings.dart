@@ -159,10 +159,11 @@ class _VisionSettingsState extends State<VisionSettings> {
                             'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
                       ),
                     );
-                    if (context.mounted)
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('网址已复制，请在浏览器打开')),
                       );
+                    }
                   },
                 ),
               if (provider == VisionProvider.gateway) ...[
