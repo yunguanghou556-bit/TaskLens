@@ -11,15 +11,13 @@ class VisionSettings extends StatefulWidget {
 class _VisionSettingsState extends State<VisionSettings> {
   final _model = TextEditingController();
   final _key = TextEditingController();
-  final _url = TextEditingController();
   final _profiles = <VisionProvider, VisionConfig>{};
-  VisionProvider provider = VisionProvider.glm;
+  VisionProvider provider = VisionProvider.deepseek;
   void _select(VisionProvider value) {
     provider = value;
     final current = _profiles[value];
     _key.text = current?.key ?? '';
     _model.text = current?.activeModel ?? value.defaultModel;
-    _url.text = current?.baseUrl ?? '';
     reveal = false;
   }
 
@@ -29,8 +27,18 @@ class _VisionSettingsState extends State<VisionSettings> {
     final value = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
     final text = value?.text?.trim();
-    if (text == null || text.isEmpty) return;
+    if (text == null ||
+        text.isEmpty ||
+        RegExp(r'\s').hasMatch(text) ||
+        (provider == VisionProvider.deepseek &&
+            !RegExp(r'^sk-[A-Za-z0-9_-]{12,}$').hasMatch(text))) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先复制完整的 API Key')));
+      return;
+    }
     _key.text = text;
+    await _save();
   }
 
   Future<void> _copy() async {
@@ -56,7 +64,7 @@ class _VisionSettingsState extends State<VisionSettings> {
       for (final item in saved) {
         _profiles[item.provider] = item;
       }
-      _select(saved.firstOrNull?.provider ?? VisionProvider.glm);
+      _select(saved.firstOrNull?.provider ?? VisionProvider.deepseek);
     } catch (_) {
       _error();
     }
@@ -81,22 +89,7 @@ class _VisionSettingsState extends State<VisionSettings> {
       ).showSnackBar(const SnackBar(content: Text('请填写模型 ID 和有效的 API Key')));
       return;
     }
-    final config = VisionConfig(
-      provider,
-      model,
-      key,
-      baseUrl: _url.text.trim(),
-    );
-    if (!clear) {
-      try {
-        config.endpoint;
-      } on FormatException catch (e) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
-        return;
-      }
-    }
+    final config = VisionConfig(provider, model, key);
     setState(() => busy = true);
     try {
       if (clear) {
@@ -113,7 +106,6 @@ class _VisionSettingsState extends State<VisionSettings> {
 
   @override
   void dispose() {
-    _url.dispose();
     _model.dispose();
     _key.dispose();
     super.dispose();
@@ -142,11 +134,8 @@ class _VisionSettingsState extends State<VisionSettings> {
               Text(switch (provider) {
                 VisionProvider.glm =>
                   '手机直连智谱，无需电脑。注册智谱开放平台，在 API Key 管理中创建密钥。仅调用 GLM-4.6V-Flash，当前免费，有频率限制。',
-                VisionProvider.gateway =>
-                  '需要可访问的 FreeLLMAPI 网关。填写网关统一密钥，auto 会选择视觉模型。若只想使用免费额度，请在网关中仅启用免费视觉模型。',
                 VisionProvider.doubao => '在火山方舟开通视觉模型并复制模型 ID 和 API Key。',
-                VisionProvider.deepseek =>
-                  '在 DeepSeek 开放平台创建 API Key，默认使用 deepseek-flash 识图。',
+                VisionProvider.deepseek => '复制测试人员分发的专属 Key，点击「粘贴并保存」。请勿转发密钥。',
               }),
               if (provider == VisionProvider.glm)
                 TextButton.icon(
@@ -166,18 +155,6 @@ class _VisionSettingsState extends State<VisionSettings> {
                     }
                   },
                 ),
-              if (provider == VisionProvider.gateway) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _url,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: '网关地址',
-                    hintText: 'https://你的域名/v1',
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
               TextField(
                 readOnly: provider == VisionProvider.glm,
@@ -191,9 +168,7 @@ class _VisionSettingsState extends State<VisionSettings> {
                 enableSuggestions: false,
                 autocorrect: false,
                 decoration: InputDecoration(
-                  labelText: provider == VisionProvider.gateway
-                      ? '网关统一密钥'
-                      : 'API Key',
+                  labelText: 'API Key',
                   suffixIcon: IconButton(
                     tooltip: reveal ? '隐藏密钥' : '显示密钥',
                     onPressed: () => setState(() => reveal = !reveal),
@@ -208,7 +183,7 @@ class _VisionSettingsState extends State<VisionSettings> {
                   TextButton.icon(
                     onPressed: _paste,
                     icon: const Icon(Icons.content_paste),
-                    label: const Text('粘贴密钥'),
+                    label: const Text('粘贴并保存'),
                   ),
                   TextButton.icon(
                     onPressed: _copy,

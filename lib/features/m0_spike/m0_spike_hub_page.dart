@@ -1,11 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_cropper/image_cropper.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:tasklens/data/database/app_database.dart';
-import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:uuid/uuid.dart';
@@ -19,7 +15,6 @@ class M0SpikeHubPage extends ConsumerStatefulWidget {
 
 class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
     with WidgetsBindingObserver {
-  final ImagePicker _picker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
   // M0-1 & M0-3 状态
@@ -29,15 +24,6 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
   String _concurrencyStatus = '未运行并发测试';
   SpikeTaskScheduleRecord? _activeSpikeTask;
   NativeProjectionReadSnapshot? _lastProjectionSnapshot;
-
-  // M0-2 OCR 状态
-  String? _pickedPrivatePath;
-  String? _originalSha256;
-  int? _originalFileBytes;
-  File? _lastOcrInputFile;
-  OcrDocument? _ocrResult;
-  List<OcrStageDiagnostic> _manualStageDiagnostics = const [];
-  bool _ocrBusy = false;
 
   // M0-4 提醒权限与状态
   ReminderPermissionState? _permissionState;
@@ -153,110 +139,6 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         _reminderActionLog = msg;
       });
       _showHint(msg);
-    }
-  }
-
-  Future<void> _pickAndRunOcr({required bool withCrop}) async {
-    if (_ocrBusy) return;
-    setState(() {
-      _ocrBusy = true;
-    });
-
-    final storage = ref.read(privateAssetStorageProvider);
-    final ocrEngine = ref.read(ocrEngineProvider);
-
-    try {
-      final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked == null) {
-        if (!mounted) return;
-        setState(() {
-          _ocrBusy = false;
-        });
-        return;
-      }
-
-      // 先复制原图到私有目录并计算 SHA-256，绝不改动相册原图
-      final copied = await storage.copyOriginalToPrivateStorage(
-        File(picked.path),
-      );
-
-      File imageForOcr = copied.privateFile;
-      if (withCrop && mounted) {
-        final theme = Theme.of(context);
-        final cropped = await ImageCropper().cropImage(
-          sourcePath: copied.privateFile.path,
-          uiSettings: [
-            AndroidUiSettings(
-              toolbarTitle: 'M0 裁剪验证',
-              toolbarColor: theme.colorScheme.surface,
-              toolbarWidgetColor: theme.colorScheme.onSurface,
-              statusBarLight: theme.brightness == Brightness.light,
-              navBarLight: theme.brightness == Brightness.light,
-              initAspectRatio: CropAspectRatioPreset.original,
-              lockAspectRatio: false,
-              freeStyleCropEnabled: true,
-            ),
-          ],
-        );
-        if (cropped != null) {
-          imageForOcr = File(cropped.path);
-        }
-      }
-
-      final doc = await ocrEngine.recognize(imageForOcr);
-      if (!mounted) return;
-      setState(() {
-        _pickedPrivatePath = copied.relativePath;
-        _originalSha256 = copied.originalSha256;
-        _originalFileBytes = copied.fileSizeBytes;
-        _lastOcrInputFile = imageForOcr;
-        _ocrResult = doc;
-        _manualStageDiagnostics = doc.stageDiagnostics;
-      });
-    } catch (e, st) {
-      if (!mounted) return;
-      setState(() {
-        _ocrResult = OcrDocument(
-          fullText: '',
-          blocks: const [],
-          durationMs: 0,
-          engineId: 'm0_ocr_spike',
-          errorCode: 'spike_error_${e.runtimeType}',
-          errorMessage: e.toString(),
-          errorDetails: st.toString(),
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _ocrBusy = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _runOcrStageDiagnosticsOnly() async {
-    if (_ocrBusy) return;
-    final target = _lastOcrInputFile;
-    if (target == null) {
-      _showHint('请先通过上方按钮选择一张图片，再执行分阶段诊断');
-      return;
-    }
-    setState(() {
-      _ocrBusy = true;
-    });
-    try {
-      final stages = await ref.read(ocrEngineProvider).diagnoseStages(target);
-      if (!mounted) return;
-      setState(() {
-        _manualStageDiagnostics = stages;
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _ocrBusy = false;
-        });
-      }
     }
   }
 
@@ -519,109 +401,6 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
             const SizedBox(height: 12),
             _buildSectionCard(
               context,
-              title: 'M0-2：Bundled 离线中文 OCR Spike',
-              children: [
-                const Text(
-                  '说明：选图后先复制原图到私有目录计算 SHA-256，再可选裁剪并离线中文 OCR；绝不自动建任务。',
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _ocrBusy
-                          ? null
-                          : () => _pickAndRunOcr(withCrop: false),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('选图直接 OCR'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _ocrBusy
-                          ? null
-                          : () => _pickAndRunOcr(withCrop: true),
-                      icon: const Icon(Icons.crop),
-                      label: const Text('选图裁剪后 OCR'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _ocrBusy ? null : _runOcrStageDiagnosticsOnly,
-                      icon: const Icon(Icons.bug_report_outlined),
-                      label: const Text('分阶段诊断 OCR'),
-                    ),
-                  ],
-                ),
-                if (_ocrBusy) ...[
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                ],
-                if (_pickedPrivatePath != null) ...[
-                  const SizedBox(height: 8),
-                  Text('私有副本相对路径: $_pickedPrivatePath'),
-                  Text('原图 SHA-256: $_originalSha256'),
-                  Text('原图大小: $_originalFileBytes bytes'),
-                ],
-                if (_ocrResult != null) ...[
-                  const Divider(),
-                  Text(
-                    'OCR 引擎: ${_ocrResult!.engineId} | 耗时: ${_ocrResult!.durationMs} ms | '
-                    '块数: ${_ocrResult!.blocks.length} | 状态: ${_ocrResult!.isSuccess ? "成功" : _ocrResult!.errorCode}',
-                  ),
-                  if (!_ocrResult!.isSuccess) ...[
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      '异常信息: ${(_ocrResult!.errorMessage?.isNotEmpty == true) ? _ocrResult!.errorMessage : "无"}\n'
-                      '异常详情: ${(_ocrResult!.errorDetails?.isNotEmpty == true) ? _ocrResult!.errorDetails : "无"}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: SelectableText(
-                      _ocrResult!.isSuccess
-                          ? (_ocrResult!.fullText.isEmpty
-                                ? '（图片中未检测到文字内容）'
-                                : _ocrResult!.fullText)
-                          : '（OCR 调用失败：${_ocrResult!.errorCode}，请查看上方异常信息与下方三阶段诊断）',
-                    ),
-                  ),
-                ],
-                if (_manualStageDiagnostics.isNotEmpty) ...[
-                  const Divider(),
-                  Text(
-                    'OCR 三阶段独立诊断（图片加载 / 识别器初始化 / processImage）',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 6),
-                  ..._manualStageDiagnostics.map(
-                    (stage) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: SelectableText(
-                        '[${stage.stage}] ${stage.passed ? "PASS" : "FAIL"} (${stage.durationMs}ms)'
-                        '${stage.summary != null ? " | ${stage.summary}" : ""}'
-                        '${stage.exceptionType != null ? "\n  异常类: ${stage.exceptionType}" : ""}'
-                        '${(stage.message != null && stage.message!.isNotEmpty) ? "\n  消息: ${stage.message}" : ""}'
-                        '${(stage.stackPreview != null && stage.stackPreview!.isNotEmpty) ? "\n  堆栈:\n${stage.stackPreview}" : ""}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            _buildSectionCard(
-              context,
               title: 'M0-4：Android 原生提醒与权限降级 Spike',
               children: [
                 if (perm != null) ...[
@@ -726,7 +505,7 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
             const SizedBox(height: 12),
             _buildSectionCard(
               context,
-              title: '脱敏诊断日志（不含 OCR 原文与 PII）',
+              title: '脱敏诊断日志（不含 个人信息）',
               children: [
                 Text('当前记录条数: ${logger.entries.length}'),
                 const SizedBox(height: 6),
@@ -760,7 +539,7 @@ class _M0SpikeHubPageState extends ConsumerState<M0SpikeHubPage>
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        '当前为 TaskLens M0 技术 Spike 阶段（仅验证原生构建、16 KB 对齐、离线 OCR、SQLite WAL 并发与 AlarmManager 投影校验，不包含完整业务 UI）。',
+        '当前为 TaskLens M0 技术 Spike 阶段（仅验证原生构建、16 KB 对齐、SQLite WAL 并发与 AlarmManager 投影校验，不包含完整业务 UI）。',
         style: TextStyle(
           color: Theme.of(context).colorScheme.onPrimaryContainer,
         ),

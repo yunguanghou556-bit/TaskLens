@@ -93,7 +93,5 @@ flutter {
 }
 
 dependencies {
-    // M0: 离线中文 Bundled OCR 模型（严禁依赖首次启动 GMS 动态下载）
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("androidx.core:core-ktx:1.15.0")
 }

@@ -1,7 +1,7 @@
 name: tasklens
 description: "TaskLens — 面向大学生的本地优先截图标注与截止提醒任务管理应用"
 publish_to: 'none'
-version: 0.1.2+3
+version: 0.1.3+4
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -22,8 +22,7 @@ dependencies:
   path_provider: ^2.1.6
   path: ^1.9.1
 
-  # OCR 与图片导入裁剪
-  google_mlkit_text_recognition: ^1.0.3
+  # 图片导入裁剪
   image_picker: ^1.2.4
   image_cropper: ^14.0.0
 

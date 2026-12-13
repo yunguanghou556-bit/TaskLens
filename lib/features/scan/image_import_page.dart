@@ -1,3 +1,4 @@
+import 'package:tasklens/features/settings/vision_settings.dart';
 import 'package:tasklens/domain/services/batch_parser.dart';
 import 'package:tasklens/services/vision.dart';
 import 'package:tasklens/features/scan/share_import.dart';
@@ -25,12 +26,12 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
 
   String? _selectedAssetId;
   File? _originalPrivateFile;
-  File? _activeOcrFile;
+  File? _activeImage;
   bool _busy = false;
   String? _errorText;
 
   Future<void> _share() async {
-    final file = _activeOcrFile;
+    final file = _activeImage;
     if (file == null || _busy) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -74,8 +75,8 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
         : () => Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => ShareImport(
-                image: _activeOcrFile,
-                assetId: _activeOcrFile == null ? null : _selectedAssetId,
+                image: _activeImage,
+                assetId: _activeImage == null ? null : _selectedAssetId,
               ),
             ),
           ),
@@ -83,40 +84,33 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     label: const Text('粘贴 AI 回复并导入'),
   );
   Future<void> _analyze() async {
-    final image = _activeOcrFile;
+    final image = _activeImage;
     if (_busy || image == null) return;
     setState(() {
       _busy = true;
       _errorText = null;
     });
     try {
-      VisionConfig? saved;
-      try {
-        saved = await VisionConfig.load();
-      } catch (_) {
-        // Secure storage unavailable: never send to a different service.
-        if (mounted) await _local(image, '无法读取云端配置，已使用本机识别');
-        return;
-      }
+      var saved = await VisionConfig.load();
       if (!mounted) return;
-      final config = saved ?? VisionConfig.managed();
-      if (config == null) {
-        await _local(image, '本机识别 · 图片未上传');
-        return;
+      if (saved == null) {
+        final done = await Navigator.of(
+          context,
+        ).push<bool>(MaterialPageRoute(builder: (_) => const VisionSettings()));
+        if (!mounted || done != true) return;
+        saved = await VisionConfig.load();
       }
+      final config = saved;
+      if (!mounted || config == null) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text('发送给 ${config.provider.label} 识别？'),
-          content: Text('${config.notice}请先裁掉敏感信息。服务不可用时，自动改用本机识别。'),
+          content: Text('${config.notice}请先裁掉敏感信息。未识别到截止时间时默认 1 天后。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
               child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('仅在本机'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
@@ -125,47 +119,19 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
           ],
         ),
       );
-      if (!mounted || confirmed == null) return;
-      if (!confirmed) {
-        await _local(image, '本机识别 · 图片未上传');
-        return;
-      }
-      final ({List<BatchEntry> entries, String summary}) response;
-      try {
-        response = await config.analyze(image);
-      } catch (e) {
-        if (mounted) {
-          await _local(
-            image,
-            '${e is FormatException ? e.message : "云端服务不可用"}，已改用本机识别',
-          );
-        }
-        return;
-      }
+      if (!mounted || confirmed != true) return;
+      final response = await config.analyze(image);
       if (!mounted) return;
-      if (response.entries.isEmpty) {
-        await _local(image, '云端未提取到任务，已改用本机识别');
-      } else {
-        await _review(image, response.entries, response.summary);
-      }
+      await _review(image, response.entries, response.summary);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _errorText = e.message);
     } catch (_) {
-      if (mounted) setState(() => _errorText = '未能识别图片，请尝试裁剪、分享给手机 AI 或手动录入。');
+      if (mounted) {
+        setState(() => _errorText = '识别失败，请检查网络和密钥，或分享给手机 AI 后粘贴回复。');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _local(File image, String summary) async {
-    final doc = await ref.read(ocrEngineProvider).recognize(image);
-    if (!mounted) return;
-    final items = BatchParser.automatic(doc);
-    await _review(
-      image,
-      items,
-      doc.isSuccess
-          ? '$summary · ${items.length} 项'
-          : '$summary · 未能读取文字，可手动补录',
-    );
   }
 
   Future<void> _review(
@@ -223,7 +189,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
       setState(() {
         _selectedAssetId = copied.id;
         _originalPrivateFile = copied.privateFile;
-        _activeOcrFile = copied.privateFile;
+        _activeImage = copied.privateFile;
         _busy = false;
       });
     } catch (e) {
@@ -236,7 +202,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
   }
 
   Future<void> _cropCurrentImage() async {
-    final sourceFile = _activeOcrFile ?? _originalPrivateFile;
+    final sourceFile = _activeImage ?? _originalPrivateFile;
     if (sourceFile == null || _busy) return;
     final theme = Theme.of(context);
     final cropped = await ImageCropper().cropImage(
@@ -256,7 +222,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     );
     if (cropped != null && mounted) {
       setState(() {
-        _activeOcrFile = File(cropped.path);
+        _activeImage = File(cropped.path);
       });
     }
   }
@@ -264,7 +230,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
   void _restoreOriginalImage() {
     if (_originalPrivateFile == null) return;
     setState(() {
-      _activeOcrFile = _originalPrivateFile;
+      _activeImage = _originalPrivateFile;
     });
   }
 
@@ -274,7 +240,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
     final storage = ref.read(privateAssetStorageProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_activeOcrFile == null ? '上传任务截图' : '裁剪与调整')),
+      appBar: AppBar(title: Text(_activeImage == null ? '上传任务截图' : '裁剪与调整')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -299,7 +265,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
               ),
               const SizedBox(height: 12),
             ],
-            if (_activeOcrFile != null) ...[
+            if (_activeImage != null) ...[
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -309,10 +275,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                         borderRadius: BorderRadius.circular(12),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 340),
-                          child: Image.file(
-                            _activeOcrFile!,
-                            fit: BoxFit.contain,
-                          ),
+                          child: Image.file(_activeImage!, fit: BoxFit.contain),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -333,7 +296,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                             onPressed: _busy
                                 ? null
                                 : () => setState(() {
-                                    _activeOcrFile = null;
+                                    _activeImage = null;
                                     _originalPrivateFile = null;
                                   }),
                             icon: const Icon(Icons.swap_horiz_rounded),
@@ -413,7 +376,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                                 setState(() {
                                   _selectedAssetId = asset.id;
                                   _originalPrivateFile = file;
-                                  _activeOcrFile = file;
+                                  _activeImage = file;
                                 });
                               },
                               child: ClipRRect(
@@ -462,7 +425,7 @@ class _ImageImportPageState extends ConsumerState<ImageImportPage> {
                       Text(
                         '• 支持学习通、雨课堂、教务系统、微信/QQ群通知截图；\n'
                         '• 建议保留任务名称与截止日期完整文字，避免过小字号；\n'
-                        '• 无需配置即可本机识别。仅确认使用云端后才上传图片。',
+                        '• 仅确认使用云端后才上传图片。',
                         style: TextStyle(fontSize: 12, height: 1.5),
                       ),
                     ],

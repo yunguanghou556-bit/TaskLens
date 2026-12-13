@@ -397,7 +397,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                     label: '开始时间',
                     badge: _startTimeOrigin == 'default_now'
                         ? '默认当前时间'
-                        : (_startTimeOrigin == 'ocr' ? 'OCR识别' : null),
+                        : (_startTimeOrigin == 'ocr' ? '历史识别' : null),
                     valueText: formatDateTimeFull(_startAt),
                     onTap: () async {
                       final picked = await _pickDateTime(_startAt);
@@ -645,9 +645,7 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                       ),
-                      label: Text(
-                        _showRawOcr ? '收起 OCR 识别原文' : '展开核对 OCR 识别原文',
-                      ),
+                      label: Text(_showRawOcr ? '收起 历史识别原文' : '展开核对 历史识别原文'),
                     ),
                     if (_showRawOcr)
                       Card(

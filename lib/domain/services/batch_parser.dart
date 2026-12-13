@@ -1,7 +1,5 @@
 import 'package:tasklens/domain/entities/ocr_models.dart';
 
-import 'package:tasklens/domain/services/task_text_parser.dart';
-
 class BatchEntry {
   BatchEntry(
     this.title,
@@ -19,26 +17,6 @@ class BatchEntry {
 }
 
 class BatchParser {
-  static List<BatchEntry> automatic(OcrDocument doc, {DateTime? nowLocal}) {
-    if (!doc.isSuccess) return [];
-    final now = nowLocal ?? DateTime.now();
-    final rows = parse(doc, nowLocal: now);
-    if (rows.isNotEmpty) return rows;
-    final draft = TaskTextParser.parse(doc, nowLocal: now);
-    final title = draft.titleCandidate.value?.trim() ?? '';
-    if (title.isEmpty) return [];
-    final deadline = draft.deadlineCandidate.value;
-    return [
-      BatchEntry(
-        title,
-        deadline ?? now.add(const Duration(days: 1)),
-        '',
-        doc.fullText,
-        timeHint: deadline == null ? '未识别截止时间，默认 1 天后' : '请核对识别时间',
-      ),
-    ];
-  }
-
   static final _date = RegExp(
     r'(?:(20\d\d)[年./-])?(\d{1,2})[月./-](\d{1,2})日?[\s(（T]*(\d{1,2}):(\d{2})(?:[-~至—–](\d{1,2}):(\d{2}))?',
   );

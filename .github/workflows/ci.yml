@@ -194,17 +194,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Audit Debug vs Release ML Kit DEX & R8 Mapping
+      - name: Verify no bundled OCR remains in debug or release
         if: steps.check_debug_apk.outputs.exists == 'true' && steps.check_apk.outputs.exists == 'true'
         run: |
           mkdir -p reports
-          DEXDUMP="$ANDROID_HOME/build-tools/36.0.0/dexdump"
-          python3 scripts/audit_debug_vs_release_r8.py \
+          python3 scripts/audit_ocr_removal.py \
             --debug-apk "build/app/outputs/flutter-apk/app-debug.apk" \
             --release-apk "build/app/outputs/flutter-apk/app-release.apk" \
-            --mapping-dir "build/app/outputs/mapping/release" \
-            --dexdump "$DEXDUMP" \
-            --report "reports/debug-release-mlkit-r8-report.txt"
+            --report "reports/ocr-removal-report.txt"
 
       - name: Upload Audit Reports & Lockfile
         if: always()
@@ -217,7 +214,7 @@ jobs:
             reports/merged-manifest-audit.txt
             reports/manifest-merger-release-report.txt
             reports/mlkit-dependencies.txt
-            reports/debug-release-mlkit-r8-report.txt
+            reports/ocr-removal-report.txt
             pubspec.lock
           retention-days: 30
 

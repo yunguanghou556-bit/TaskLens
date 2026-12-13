@@ -1,3 +1,4 @@
+import 'package:tasklens/services/update_check.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,7 +35,7 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsTile(
                     icon: Icons.auto_awesome_outlined,
                     title: '云端识图（可选）',
-                    subtitle: '默认本机识别，无需密钥 · 可选智谱等服务',
+                    subtitle: 'DeepSeek、智谱、豆包 · 粘贴并保存密钥',
                     onTap: () => Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => const VisionSettings()),
                     ),
@@ -102,7 +103,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：0.1.2 测试版（3）',
+                  '版本：0.1.3 测试版（4）',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -168,6 +169,49 @@ class _VersionInfoCard extends StatefulWidget {
 }
 
 class _VersionInfoCardState extends State<_VersionInfoCard> {
+  bool checking = false;
+  String? status;
+  Future<void> _check() async {
+    if (checking) return;
+    setState(() {
+      checking = true;
+      status = null;
+    });
+    try {
+      final tag = await UpdateCheck.check();
+      if (!mounted) return;
+      if (tag == null) {
+        status = '暂无更新的正式版本';
+        return;
+      }
+      status = '发现新版 $tag';
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('发现新版 $tag'),
+          content: const Text('前往 TaskLens 发布页查看更新说明，下载新版 APK 即可覆盖安装。请保留原应用。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('查看更新'),
+            ),
+          ],
+        ),
+      );
+      if (go == true && mounted) await UpdateCheck.open();
+    } on FormatException catch (e) {
+      status = e.message;
+    } catch (_) {
+      status = '无法检查更新或打开发布页，请检查网络和浏览器';
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
+  }
+
   int _tapCount = 0;
   DateTime? _lastTap;
 
@@ -203,12 +247,18 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 0.1.2 测试版（3） · 本地离线优先',
+                'TaskLens 0.1.3 测试版（4） · 任务保存在本机',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+              TextButton.icon(
+                onPressed: checking ? null : _check,
+                icon: const Icon(Icons.system_update_alt),
+                label: Text(checking ? '正在检查…' : '检查更新'),
+              ),
+              if (status != null) Text(status!),
             ],
           ),
         ),

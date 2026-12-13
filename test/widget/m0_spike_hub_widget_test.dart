@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:tasklens/features/tasks/task_detail_page.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:drift/native.dart';
@@ -9,10 +8,8 @@ import 'package:tasklens/app/app.dart';
 import 'package:tasklens/app/router.dart';
 import 'package:tasklens/core/logging/sanitized_logger.dart';
 import 'package:tasklens/data/database/app_database.dart';
-import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 import 'package:tasklens/domain/repositories/reminder_gateway.dart';
-import 'package:tasklens/domain/services/ocr_engine.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 
 class _FakeReminderGateway implements ReminderGateway {
@@ -122,33 +119,6 @@ class _FakeReminderGateway implements ReminderGateway {
   }
 }
 
-class _FakeOcrEngine implements OcrEngine {
-  @override
-  Future<void> dispose() async {}
-
-  @override
-  Future<List<OcrStageDiagnostic>> diagnoseStages(File imageFile) async {
-    return const [
-      OcrStageDiagnostic(
-        stage: 'image_load',
-        passed: true,
-        durationMs: 2,
-        summary: 'bytes=100',
-      ),
-    ];
-  }
-
-  @override
-  Future<OcrDocument> recognize(File imageFile) async {
-    return const OcrDocument(
-      fullText: '高等数学第七章作业 截止时间 2026-12-05 23:59',
-      blocks: [],
-      durationMs: 18,
-      engineId: 'fake_ocr',
-    );
-  }
-}
-
 void main() {
   testWidgets(
     'M0SpikeHubPage verifies path match and schedules degraded test alarm',
@@ -171,7 +141,6 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             databaseCanonicalPathProvider.overrideWithValue(fakePath),
             reminderGatewayProvider.overrideWithValue(gateway),
-            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
             initialDeepLinkTaskIdProvider.overrideWithValue(null),
             initialRouteOverrideProvider.overrideWithValue('/m0-spike'),
           ],
@@ -236,7 +205,6 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             databaseCanonicalPathProvider.overrideWithValue(fakePath),
             reminderGatewayProvider.overrideWithValue(gateway),
-            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
             initialDeepLinkTaskIdProvider.overrideWithValue(null),
             initialRouteOverrideProvider.overrideWithValue('/m0-spike'),
           ],
@@ -299,7 +267,6 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             databaseCanonicalPathProvider.overrideWithValue(fakePath),
             reminderGatewayProvider.overrideWithValue(gateway),
-            ocrEngineProvider.overrideWithValue(_FakeOcrEngine()),
             initialDeepLinkTaskIdProvider.overrideWithValue('task-deep-999'),
             tasksStreamProvider.overrideWith((ref) => Stream.value(const [])),
           ],

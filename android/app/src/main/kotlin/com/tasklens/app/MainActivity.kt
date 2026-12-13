@@ -3,7 +3,6 @@ package com.tasklens.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.view.WindowCompat
-import com.tasklens.app.ocr.OcrDiagnosticChannel
 import com.tasklens.app.reminder.NotificationFactory
 import com.tasklens.app.reminder.ReminderReceiver
 import com.tasklens.app.reminder.ReminderMethodChannel
@@ -67,7 +66,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private var reminderChannel: ReminderMethodChannel? = null
-    private var ocrDiagnosticChannel: OcrDiagnosticChannel? = null
     private var pendingDeepLinkTaskId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,6 +127,12 @@ class MainActivity : FlutterActivity() {
                             handler.post { result.success(bytes) }
                         }
                     }
+                    "openUpdates" -> runCatching {
+                        val url = android.net.Uri.parse("https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/latest")
+                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                        result.success(null)
+                    }.onFailure { result.error("browser", "无法打开浏览器", null) }
+                    "versionName" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
                     "pendingMutes" -> result.success(NotificationFactory.pending(this).all.keys.toList())
                     "ackMute" -> {
                         NotificationFactory.pending(this).edit()
@@ -170,12 +174,6 @@ class MainActivity : FlutterActivity() {
         reminderChannel = channel
         channel.register()
 
-        val ocrDiag = OcrDiagnosticChannel(
-            activity = this,
-            messenger = flutterEngine.dartExecutor.binaryMessenger
-        )
-        ocrDiagnosticChannel = ocrDiag
-        ocrDiag.register()
     }
 
     override fun onRequestPermissionsResult(
@@ -191,8 +189,6 @@ class MainActivity : FlutterActivity() {
         shareChannel?.setMethodCallHandler(null)
         reminderChannel?.dispose()
         reminderChannel = null
-        ocrDiagnosticChannel?.dispose()
-        ocrDiagnosticChannel = null
         super.onDestroy()
     }
 

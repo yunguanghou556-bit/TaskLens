@@ -10,7 +10,6 @@ enum VisionProvider {
     'https://open.bigmodel.cn/api/paas/v4/chat/completions',
     'glm-4.6v-flash',
   ),
-  gateway('FreeLLMAPI', '', 'auto'),
   doubao('豆包', 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', ''),
   deepseek(
     'DeepSeek',
@@ -23,78 +22,26 @@ enum VisionProvider {
 }
 
 class VisionConfig {
-  const VisionConfig(this.provider, this.model, this.key, {this.baseUrl = ''});
+  const VisionConfig(this.provider, this.model, this.key);
   final VisionProvider provider;
-  final String model, key, baseUrl;
+  final String model, key;
   static const _storage = FlutterSecureStorage();
 
-  // Only a non-secret developer proxy URL is allowed in the build.
-  static VisionConfig? managed({
-    String url = const String.fromEnvironment('TASKLENS_VISION_URL'),
-  }) {
-    if (url.isEmpty) return null;
-    final config = VisionConfig(
-      VisionProvider.glm,
-      VisionProvider.glm.defaultModel,
-      '',
-      baseUrl: url,
-    );
-    try {
-      config.endpoint;
-      return config;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  bool get viaProxy =>
-      provider == VisionProvider.glm && key.isEmpty && baseUrl.isNotEmpty;
-
-  Uri get endpoint {
-    if (!viaProxy && provider != VisionProvider.gateway) {
-      return Uri.parse(provider.url);
-    }
-    final raw = baseUrl.trim();
-    final uri = Uri.tryParse(raw);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        RegExp(r'\s').hasMatch(raw) ||
-        raw.contains('\\')) {
-      throw const FormatException('请填写可信网关的 HTTPS 地址，不要包含密钥或查询参数');
-    }
-    final path = uri.path.replaceFirst(RegExp(r'/+$'), '');
-    if (path.endsWith('/v1/chat/completions')) return uri.replace(path: path);
-    return uri.replace(
-      path: '$path${path.endsWith('/v1') ? '' : '/v1'}/chat/completions',
-    );
-  }
-
+  Uri get endpoint => Uri.parse(provider.url);
   String get activeModel =>
       provider == VisionProvider.glm ? provider.defaultModel : model;
-  String get notice => viaProxy
-      ? '图片和本地时间将通过 ${endpoint.authority} 发送给智谱免费视觉模型。'
-      : switch (provider) {
-          VisionProvider.glm => '图片和本地时间将发送给智谱 $activeModel。当前免费，限流时不会切换到付费模型。',
-          VisionProvider.gateway =>
-            '图片和本地时间将经 ${endpoint.authority} 转发给网关选择的服务商。重试可能涉及多家服务商，费用取决于网关配置。',
-          _ => '图片和本地时间将发给 ${provider.label}，可能产生 API 费用。',
-        };
-
+  String get notice => provider == VisionProvider.glm
+      ? '图片和本地时间将发送给智谱 $activeModel。'
+      : '图片和本地时间将发给 ${provider.label}，费用由密钥持有人承担。';
   Map<String, dynamic> get record => {
     'provider': provider.name,
     'model': activeModel,
     'key': key,
-    'baseUrl': baseUrl,
   };
   static VisionConfig decode(Map<String, dynamic> map) => VisionConfig(
     VisionProvider.values.byName(map['provider'] as String),
     map['model'] as String,
     map['key'] as String,
-    baseUrl: map['baseUrl'] as String? ?? '',
   );
   static Future<Map<String, dynamic>> _read() async {
     final value = await _storage.read(key: 'vision');
@@ -103,16 +50,26 @@ class VisionConfig {
 
   static Future<VisionConfig?> load() async {
     final map = await _read();
-    return map.isEmpty ? null : decode(map);
+    if (map.isEmpty || map['provider'] == 'gateway') return null;
+    return decode(map);
   }
 
   static Future<List<VisionConfig>> profiles() async {
     final map = await _read();
     if (map.isEmpty) return [];
+    return availableProfiles(map);
+  }
+
+  static List<VisionConfig> availableProfiles(Map<String, dynamic> map) {
+    final rows = [
+      map,
+      ...(map['others'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>(),
+    ];
     return [
-      decode(map),
-      for (final other in (map['others'] as List<dynamic>? ?? []))
-        decode(other as Map<String, dynamic>),
+      for (final row in rows)
+        if (VisionProvider.values.any((v) => v.name == row['provider']))
+          decode(row),
     ];
   }
 
@@ -188,32 +145,24 @@ class VisionConfig {
     final payload = jsonEncode(
       requestBody(prompt, 'data:image/$mime;base64,${base64Encode(bytes)}'),
     );
-    String? routed;
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 12);
     Future<String> send() async {
       final request = await client.postUrl(endpoint);
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
-      if (!viaProxy) {
-        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
-      }
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
       request.add(utf8.encode(payload));
       final response = await request.close();
       if (response.statusCode != 200) {
         throw FormatException(switch (response.statusCode) {
           401 || 403 => '请检查 API Key、账号权限和模型授权',
-          422 when provider == VisionProvider.gateway =>
-            '请在 FreeLLMAPI 的回退链启用支持图片的视觉模型',
           429 when provider == VisionProvider.glm =>
             '智谱免费模型暂时限流，请稍后重试。未切换其他模型。',
           402 || 429 => '请检查余额、配额或稍后重试',
           400 || 404 => '请核对视觉模型 ID 或接入点，或缩小图片',
           _ => '识图服务返回 ${response.statusCode}，请稍后重试',
         });
-      }
-      if (provider == VisionProvider.gateway) {
-        routed = response.headers['x-routed-via']?.firstOrNull;
       }
       return response.transform(utf8.decoder).join();
     }
@@ -231,7 +180,7 @@ class VisionConfig {
             ? usage['total_tokens']
             : null;
         final summary = [
-          '${provider.label} · ${routed ?? activeModel}',
+          '${provider.label} · $activeModel',
           '${(elapsed.elapsedMilliseconds / 1000).toStringAsFixed(1)} 秒',
           '图片 ${(bytes.length / 1024).ceil()} KB（预处理 ${preparedMs}ms）',
           if (count is int) '$count tokens',

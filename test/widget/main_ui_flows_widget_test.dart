@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
@@ -7,10 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/app/app.dart';
 import 'package:tasklens/app/router.dart';
 import 'package:tasklens/data/database/app_database.dart';
-import 'package:tasklens/domain/entities/ocr_models.dart';
 import 'package:tasklens/domain/entities/reminder_models.dart';
 import 'package:tasklens/domain/repositories/reminder_gateway.dart';
-import 'package:tasklens/domain/services/ocr_engine.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 
 class _TestReminderGateway implements ReminderGateway {
@@ -96,25 +93,6 @@ class _TestReminderGateway implements ReminderGateway {
   }
 }
 
-class _TestOcrEngine implements OcrEngine {
-  @override
-  Future<List<OcrStageDiagnostic>> diagnoseStages(File imageFile) async =>
-      const [];
-
-  @override
-  Future<void> dispose() async {}
-
-  @override
-  Future<OcrDocument> recognize(File imageFile) async {
-    return const OcrDocument(
-      fullText: '数电实验报告\n截止时间 2026-12-20 23:59',
-      blocks: [],
-      durationMs: 25,
-      engineId: 'test_ocr',
-    );
-  }
-}
-
 void main() {
   test('关闭后续只影响指定版本的单项任务，不改变完成状态', () async {
     final db = AppDatabase(NativeDatabase.memory());
@@ -166,7 +144,6 @@ void main() {
               '/data/user/0/com.tasklens.app/databases/tasklens.sqlite',
             ),
             reminderGatewayProvider.overrideWithValue(gateway),
-            ocrEngineProvider.overrideWithValue(_TestOcrEngine()),
             initialDeepLinkTaskIdProvider.overrideWithValue(null),
           ],
           child: const TaskLensApp(),
