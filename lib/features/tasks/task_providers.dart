@@ -254,8 +254,8 @@ class TaskActionsController {
         context.mounted &&
         await confirm(
           context,
-          delete ? '删除任务后，如何处理关联打卡？' : '同时归档关联打卡计划？历史记录会保留。',
-          yes: '归档计划',
+          delete ? '删除任务后，如何处理关联打卡？' : '同时结束关联打卡计划？历史记录会保留。',
+          yes: '结束计划',
           no: delete ? '转为独立计划' : '继续打卡',
         );
     if (!delete && !archive) return;

@@ -286,7 +286,7 @@ class AllHabits extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.all(10),
                 child: Text(
-                  end ? '已结束与归档' : '我的计划',
+                  end ? '已结束' : '我的计划',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -315,7 +315,6 @@ class PlanDetail extends ConsumerStatefulWidget {
 }
 
 class _Detail extends ConsumerState<PlanDetail> {
-  DateTime month = civil(today);
   @override
   Widget build(BuildContext context) {
     final d = ref.watch(dateProvider).value ?? today;
@@ -323,12 +322,9 @@ class _Detail extends ConsumerState<PlanDetail> {
     if (p == null) return const Scaffold(body: Center(child: Text('暂无计划')));
     final store = ref.read(storeProvider);
     final m = p.metrics(p.start, d);
-    final first = dayOf(DateTime.utc(month.year, month.month));
-    final last = dayOf(DateTime.utc(month.year, month.month + 1, 0));
     final unit = p.weekly > 0 ? '周' : '天';
     final history = {...p.logs.keys, ...p.pictures.keys}.map(int.parse).toList()
       ..sort((a, b) => b.compareTo(a));
-    final sum = history.fold<num>(0, (v, day) => v + p.value(day));
     final color = Color(p.color);
     final ended = p.archived || p.expired || p.end < d;
     return Scaffold(
@@ -366,12 +362,6 @@ class _Detail extends ConsumerState<PlanDetail> {
                     Text(
                       '最长 ${m.best} $unit   ·   累计 ${history.where(p.done).length} 天   ·   达标率 ${m.expected == 0 ? '—' : '${(100 * m.count / m.expected).round()}%'}',
                     ),
-                    Text(
-                      '累计 ${number(sum)} ${p.unit} · 每个记录日平均 ${number(p.logs.isEmpty ? 0 : sum / p.logs.length)} ${p.unit}',
-                    ),
-                    Text(
-                      '${stamp(p.start)} 至 ${p.until == 99999 ? '长期' : stamp(p.until)}',
-                    ),
                     if (p.weekly > 0)
                       Text('本周 ${p.weekWins(d)} / ${p.weekly} 天'),
                     if (p.data['description'] != null)
@@ -380,31 +370,22 @@ class _Detail extends ConsumerState<PlanDetail> {
                 ),
               ),
             ),
-            if ((p.photos && !ended && p.active(d)) || p.photosOn(d).isNotEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: DayPhotos(
-                    p,
-                    d,
-                    key: ValueKey('today-$d'),
-                    allowAdd: p.photos && !ended && p.active(d),
-                  ),
-                ),
-              ),
             if (!ended && p.active(d)) ...[
               if (p.type == 2) _TimerCard(p),
-              ListTile(
-                title: Text(
-                  '今日进度  ${number(p.value(d))} / ${number(p.goal)} ${p.unit}',
+              if (p.type != 2)
+                ListTile(
+                  title: Text(
+                    '今日进度  ${number(p.value(d))} / ${number(p.goal)} ${p.unit}',
+                  ),
+                  subtitle: LinearProgressIndicator(
+                    value: (p.value(d) / p.goal).clamp(0.0, 1.0).toDouble(),
+                    color: color,
+                  ),
+                  trailing: const Icon(Icons.edit_note),
+                  onTap: p.running > 0
+                      ? null
+                      : () => logDay(context, ref, p, d),
                 ),
-                subtitle: LinearProgressIndicator(
-                  value: (p.value(d) / p.goal).clamp(0.0, 1.0).toDouble(),
-                  color: color,
-                ),
-                trailing: const Icon(Icons.edit_note),
-                onTap: p.running > 0 ? null : () => logDay(context, ref, p, d),
-              ),
               FilledButton(
                 onPressed: p.running > 0
                     ? null
@@ -422,62 +403,25 @@ class _Detail extends ConsumerState<PlanDetail> {
                       : '今天无需打卡',
                 ),
               ),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.chevron_left),
-                          onPressed: () => setState(
-                            () => month = DateTime.utc(
-                              month.year,
-                              month.month - 1,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: Text('${month.year} 年 ${month.month} 月'),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_right),
-                          onPressed: () => setState(
-                            () => month = DateTime.utc(
-                              month.year,
-                              month.month + 1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    GridView.count(
-                      crossAxisCount: 7,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        for (final s in '一二三四五六日'.split(''))
-                          Center(child: Text(s)),
-                        for (var i = monday(first); i <= last; i++)
-                          if (i < first)
-                            const SizedBox.shrink()
-                          else
-                            _dayCell(p, i, d, color),
-                      ],
-                    ),
-                    const Text(
-                      '紫色达标 · 绿色补卡 · 橙色部分 · 红色漏打',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    const Text(
-                      '点击日期可补录近 7 天或撤销记录',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
+            const SizedBox(height: 12),
+            if ((p.photos && !ended && p.active(d)) || p.photosOn(d).isNotEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: DayPhotos(
+                    p,
+                    d,
+                    key: ValueKey('today-$d'),
+                    allowAdd: p.photos && !ended && p.active(d),
+                  ),
                 ),
+              ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.calendar_month_outlined),
+                title: const Text('查看打卡记录'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => page<void>(context, _Calendar(p.id)),
               ),
             ),
             if (!ended)
@@ -518,78 +462,151 @@ class _Detail extends ConsumerState<PlanDetail> {
                 },
                 child: Text(p.paused(d) ? '恢复打卡' : '暂停计划'),
               ),
-            if (!p.archived)
-              TextButton(
-                onPressed: () async {
-                  if (await confirm(context, '归档计划并停止提醒？')) {
-                    await store.change((b) {
-                      final v = b.find(p.id)!;
-                      v.finishTimer(DateTime.now());
-                      v.data['archived'] = today;
-                    });
-                  }
-                },
-                child: const Text('归档计划'),
-              )
-            else
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () => store.change(
-                      (b) => b.find(p.id)!.data.remove('archived'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String progressText(Plan p, num value) {
+  if (p.type != 2) return '${number(value)} ${p.unit}';
+  final seconds = (value * 60).round();
+  return seconds % 60 == 0
+      ? '${seconds ~/ 60} 分钟'
+      : '${seconds ~/ 60} 分 ${seconds % 60} 秒';
+}
+
+class _Calendar extends ConsumerStatefulWidget {
+  const _Calendar(this.id);
+  final String id;
+  @override
+  ConsumerState<_Calendar> createState() => _CalendarState();
+}
+
+class _CalendarState extends ConsumerState<_Calendar> {
+  int selected = today;
+  DateTime month = civil(today);
+  @override
+  Widget build(BuildContext context) {
+    final d = ref.watch(dateProvider).value ?? today;
+    final p = ref.watch(habitsProvider).value?.find(widget.id);
+    if (p == null) return const Scaffold(body: Center(child: Text('暂无计划')));
+    final first = dayOf(DateTime.utc(month.year, month.month));
+    final last = dayOf(DateTime.utc(month.year, month.month + 1, 0));
+
+    final color = Theme.of(context).colorScheme.primary;
+    final editable =
+        !p.archived &&
+        selected <= d &&
+        selected >= d - 7 &&
+        (p.scheduled(selected) || p.logs.containsKey('$selected')) &&
+        (selected != d || (!p.expired && p.running == 0));
+    final note = p.log(selected)['note'] as String? ?? '';
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('打卡记录'),
+        actions: [
+          TextButton(
+            onPressed: () => setState(() {
+              month = civil(d);
+              selected = d;
+            }),
+            child: const Text('今天'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            Text(
+              '${p.icon} ${p.name}',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: () => setState(() {
+                            month = DateTime.utc(month.year, month.month - 1);
+                            selected = dayOf(month);
+                          }),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text('${month.year} 年 ${month.month} 月'),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_right),
+                          onPressed: () => setState(() {
+                            month = DateTime.utc(month.year, month.month + 1);
+                            selected = dayOf(month);
+                          }),
+                        ),
+                      ],
                     ),
-                    child: const Text('恢复计划'),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      if (await confirm(
-                        context,
-                        '永久删除计划、全部打卡记录和照片？此操作无法撤销。',
-                        yes: '永久删除',
-                      )) {
-                        await store.change(
-                          (b) => b.rows.removeWhere((r) => r['id'] == p.id),
-                        );
-                        try {
-                          await deletePlanPhotos(p.id);
-                        } catch (_) {
-                          if (context.mounted) tell(context, '计划已删除，部分照片未能清理');
-                        }
-                        if (context.mounted) Navigator.pop(context);
-                      }
-                    },
-                    child: const Text(
-                      '永久删除',
-                      style: TextStyle(color: Colors.red),
+                    GridView.count(
+                      crossAxisCount: 7,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        for (final s in '一二三四五六日'.split(''))
+                          Center(child: Text(s)),
+                        for (var i = monday(first); i <= last; i++)
+                          if (i < first)
+                            const SizedBox.shrink()
+                          else
+                            _dayCell(p, i, d, color),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            const Divider(),
-            const Text('历史记录', style: TextStyle(fontWeight: FontWeight.bold)),
-            for (final i in history) ...[
-              ListTile(
-                title: Text(
-                  '${stamp(i)}${p.log(i)['back'] == true ? ' · 补卡' : ''}',
+            ),
+
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${stamp(selected)} · ${p.dayLabel(selected, d)}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (p.logs.containsKey('$selected'))
+                      Text(progressText(p, p.value(selected))),
+                    if (note.isNotEmpty) Text(note),
+                    if (editable)
+                      FilledButton.tonal(
+                        onPressed: () => logDay(context, ref, p, selected),
+                        child: Text(
+                          p.done(selected)
+                              ? '编辑或撤销'
+                              : selected == d
+                              ? '记录今天'
+                              : '补签',
+                        ),
+                      ),
+                    if (p.photosOn(selected).isNotEmpty ||
+                        (p.photos && editable))
+                      DayPhotos(
+                        p,
+                        selected,
+                        key: ValueKey(selected),
+                        allowAdd: p.photos && editable,
+                      ),
+                  ],
                 ),
-                subtitle: Text(p.log(i)['note'] as String? ?? ''),
-                trailing: Text(
-                  p.logs.containsKey('$i')
-                      ? '${number(p.value(i))} ${p.unit}'
-                      : '仅照片',
-                ),
-                onTap: () => logDay(context, ref, p, i),
               ),
-              if (i != d &&
-                  (p.photosOn(i).isNotEmpty ||
-                      (p.photos && i >= d - 7 && !p.archived)))
-                DayPhotos(
-                  p,
-                  i,
-                  key: ValueKey('history-$i'),
-                  allowAdd: p.photos && i >= d - 7 && !p.archived,
-                ),
-            ],
+            ),
           ],
         ),
       ),
@@ -597,32 +614,54 @@ class _Detail extends ConsumerState<PlanDetail> {
   }
 
   Widget _dayCell(Plan p, int i, int d, Color color) {
-    final fill = p.done(i)
-        ? (p.log(i)['back'] == true ? Colors.teal : color)
-        : p.value(i) > 0
-        ? Colors.orange.shade800
-        : null;
-    final missed = i < d && i <= p.until && p.scheduled(i) && p.weekly == 0;
-    return InkWell(
-      onTap: () => logDay(context, ref, p, i),
-      child: Container(
-        margin: const EdgeInsets.all(2),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: fill ?? (missed ? Colors.red.shade50 : null),
-          border: i == d ? Border.all(color: color, width: 2) : null,
-        ),
-        child: Text(
-          '${civil(i).day}',
-          style: TextStyle(
-            color: fill != null
-                ? Colors.white
-                : missed
-                ? Colors.red
-                : !p.scheduled(i)
-                ? Colors.grey
-                : null,
+    final label = p.dayLabel(i, d);
+    final fill = switch (label) {
+      '正常打卡' => const Color(0xff158047),
+      '补签' => const Color(0xffffd54f),
+      '未完成' => const Color(0xffc63232),
+      _ => null,
+    };
+    return Semantics(
+      label: '${stamp(i)} $label',
+      selected: selected == i,
+      child: InkWell(
+        onTap: () => setState(() => selected = i),
+        child: Container(
+          margin: const EdgeInsets.all(2),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fill,
+            border: selected == i ? Border.all(color: color, width: 2) : null,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Text(
+                '${civil(i).day}',
+                style: TextStyle(
+                  color: label == '补签'
+                      ? Colors.black
+                      : fill != null
+                      ? Colors.white
+                      : !p.scheduled(i) || i > d
+                      ? Colors.grey
+                      : null,
+                  fontWeight: i == d ? FontWeight.bold : null,
+                ),
+              ),
+              if (p.photosOn(i).isNotEmpty)
+                Positioned(
+                  bottom: 0,
+                  child: Icon(
+                    Icons.circle,
+                    size: 4,
+                    color: fill != null && label != '补签'
+                        ? Colors.white
+                        : Colors.black,
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -643,6 +682,7 @@ class _TimerCard extends ConsumerWidget {
       final phase =
           ((p.data['phase'] as int? ?? 0) + p.elapsed(now)) % (p.work + p.rest);
       final rest = phase >= p.work;
+      final elapsed = p.value(today) + p.focused(now) / 60;
       return Card(
         child: Column(
           children: [
@@ -656,7 +696,16 @@ class _TimerCard extends ConsumerWidget {
               clockText((p.value(today) * 60).round() + p.focused(now)),
               style: Theme.of(ctx).textTheme.headlineMedium,
             ),
-            const Text('按实际专注时长累计，暂停时保存，午夜结算'),
+            Text(
+              '今日进度  ${progressText(p, elapsed)} / ${progressText(p, p.goal)}',
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: LinearProgressIndicator(
+                value: (elapsed / p.goal).clamp(0.0, 1.0),
+                color: Color(p.color),
+              ),
+            ),
             FilledButton.tonal(
               onPressed: () => ref.read(storeProvider).change((b) {
                 final v = b.find(p.id)!;

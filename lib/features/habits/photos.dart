@@ -115,12 +115,12 @@ class _DayPhotosState extends ConsumerState<DayPhotos> {
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              TextButton.icon(
+              FilledButton.icon(
                 onPressed: busy ? null : () => add(true),
                 icon: const Icon(Icons.photo_camera_outlined),
                 label: Text(names.isEmpty ? '拍照记录' : '继续拍照'),
               ),
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: busy ? null : () => add(false),
                 icon: const Icon(Icons.photo_library_outlined),
                 label: const Text('相册多选'),

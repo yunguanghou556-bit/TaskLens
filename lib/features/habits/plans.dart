@@ -151,6 +151,14 @@ class Plan {
               (mask & (1 << (civil(d).weekday - 1))) != 0;
   }
 
+  String dayLabel(int d, int now) {
+    if (d > now) return '未到日期';
+    if (done(d)) return log(d)['back'] == true ? '补签' : '正常打卡';
+    if (!scheduled(d)) return paused(d) ? '已暂停' : '无需打卡';
+    if (weekly > 0 && value(d) == 0) return '自由安排';
+    return '未完成';
+  }
+
   int weekWins(int d) {
     var n = 0;
     for (var i = monday(d); i <= d; i++) {
@@ -215,7 +223,7 @@ class Plan {
       'value': amount,
       'note': note,
       'goal': log(d)['goal'] ?? goal,
-      'back': log(d)['back'] == true || (!auto && d < today),
+      'back': log(d)['back'] == true || (!auto && d < today && !done(d)),
       'type': type,
     };
   }

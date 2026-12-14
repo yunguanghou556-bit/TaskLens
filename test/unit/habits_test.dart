@@ -6,6 +6,19 @@ import 'package:tasklens/features/habits/report.dart';
 import 'package:tasklens/services/vision.dart';
 
 void main() {
+  test('日历区分未完成、补签、正常达标和未来日期', () {
+    final d = today - 2;
+    final p = Plan({'start': d, 'goal': 2});
+    p.record(d, 1, '', auto: true);
+    expect(p.dayLabel(d, today), '未完成');
+    p.record(d, 2, '');
+    expect(p.dayLabel(d, today), '补签');
+    p.record(d + 1, 2, '', auto: true);
+    p.record(d + 1, 2, '备注');
+    expect(p.dayLabel(d + 1, today), '正常打卡');
+    expect(p.dayLabel(today + 1, today), '未到日期');
+  });
+
   test('多图记录独立于进度，跨日期隔离，关闭拍照不清空历史', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
