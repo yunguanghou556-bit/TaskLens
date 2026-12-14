@@ -81,6 +81,8 @@ class QuadrantsPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 18),
                 DragTarget<String>(
+                  onWillAcceptWithDetails: (details) =>
+                      !unclassified.any((row) => row.id == details.data),
                   onAcceptWithDetails: (details) => ref
                       .read(taskActionsProvider)
                       .updateQuadrant(details.data, null),
@@ -403,7 +405,7 @@ class _MiniState extends State<_DraggableTaskMiniCard> {
         onDragStarted: () => distance = 0,
         onDragUpdate: (details) => distance += details.delta.distance,
         onDragEnd: (details) {
-          if (!details.wasAccepted && distance < 12) {
+          if (distance < 12) {
             widget.onHold();
           }
         },
