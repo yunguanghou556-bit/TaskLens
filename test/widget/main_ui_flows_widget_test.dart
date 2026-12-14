@@ -190,6 +190,10 @@ void main() {
       await tester.tap(find.text('统计'));
       await tester.pumpAndSettle();
       expect(find.text('任务趋势'), findsOneWidget);
+      await tester.ensureVisible(find.text('任务趋势'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('任务趋势'), const Offset(0, -240));
+      await tester.pumpAndSettle();
       expect(find.text('四象限分布'), findsOneWidget);
       expect(find.text('重置'), findsOneWidget);
 

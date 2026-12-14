@@ -67,9 +67,11 @@ class _Report extends ConsumerState<HabitReport> {
               .where((i) => i >= start && i <= d)
               .fold<num>(0, (sum, i) => sum + p.value(i)),
     };
-    final seconds = totals.entries
-        .where((e) => e.key >= start && e.key <= d)
-        .fold<num>(0, (sum, e) => sum + e.value[1]);
+    final seconds = totals.isEmpty
+        ? focus.values.fold<num>(0, (sum, v) => sum + v * 60)
+        : totals.entries
+              .where((e) => e.key >= start && e.key <= d)
+              .fold<num>(0, (sum, e) => sum + e.value[1]);
     final wins = data.values.fold<int>(0, (a, v) => a + v.count);
     final need = data.values.fold<int>(0, (a, v) => a + v.expected);
     final result = need == 0 ? '暂无目标' : '达标率 ${(100 * wins / need).round()}%';
