@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(tasklens_image LANGUAGES CXX)
-add_library(tasklens_image SHARED android_bridge.cpp image.cpp)
+add_library(tasklens_image SHARED android_bridge.cpp image.cpp habits.cpp)
 target_compile_features(tasklens_image PRIVATE cxx_std_17)
 target_compile_options(tasklens_image PRIVATE -Wall -Wextra)
 target_link_options(tasklens_image PRIVATE "-Wl,-z,max-page-size=16384")

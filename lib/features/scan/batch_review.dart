@@ -1,3 +1,4 @@
+import 'package:tasklens/features/habits/editor.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +29,8 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
   void initState() {
     super.initState();
     for (final item in widget.entries) {
-      item.selected = item.deadline.isAfter(DateTime.now());
+      item.selected =
+          item.habit == null && item.deadline.isAfter(DateTime.now());
     }
   }
 
@@ -145,6 +147,29 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
                             ),
                           ],
                         ),
+                        if (item.habit != null)
+                          TextButton.icon(
+                            icon: const Icon(Icons.repeat),
+                            label: Text(
+                              item.created ? '已创建打卡计划' : '核对并创建打卡计划（勾选可另建普通任务）',
+                            ),
+                            onPressed: item.created
+                                ? null
+                                : () async {
+                                    final saved = await page<bool>(
+                                      context,
+                                      PlanEditor(
+                                        seed: {
+                                          ...item.habit!,
+                                          'name': item.title,
+                                          'description': item.notes,
+                                        },
+                                      ),
+                                    );
+                                    if (mounted && saved == true)
+                                      setState(() => item.created = true);
+                                  },
+                          ),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.event),

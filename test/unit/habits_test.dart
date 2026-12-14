@@ -1,0 +1,55 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tasklens/features/habits/plans.dart';
+import 'package:tasklens/features/habits/report.dart';
+import 'package:tasklens/services/vision.dart';
+
+void main() {
+  test('暂停跳过，补卡恢复连续，撤销还原', () {
+    final d = today - 5;
+    final p = Plan({
+      'start': d,
+      'pauses': [
+        {'from': d + 1, 'to': d + 2},
+      ],
+    });
+    for (final i in [0, 2, 4]) {
+      p.record(d + i, 1, '');
+    }
+    expect(p.metrics(d, today).streak, 1);
+    p.record(d + 3, 1, '');
+    expect(p.log(d + 3)['back'], true);
+    expect(p.metrics(d, today).streak, 4);
+    p.record(d + 3, 0, '');
+    expect(p.metrics(d, today).streak, 1);
+  });
+  test('每周目标按周重置', () {
+    final d = monday(today) - 7;
+    final p = Plan({'start': d, 'weekly': 2});
+    p.record(d, 1, '');
+    p.record(d + 1, 1, '');
+    expect(p.active(d + 2), false);
+    expect(p.active(d + 7), true);
+    expect(p.metrics(d, d + 6).streak, 1);
+  });
+  test('锁屏计时在本地午夜结算，番茄钟扣除休息时间', () {
+    final t = DateTime(2026, 12, 10, 23, 25);
+    final p = Plan({
+      'start': dayOf(t),
+      'type': 2,
+      'tomato': true,
+      'since': t.millisecondsSinceEpoch,
+    });
+    p.finishTimer(DateTime(2026, 12, 11, 1));
+    expect(p.value(dayOf(t)), 30);
+    expect(p.running, 0);
+  });
+  test('识图重复计划须核对，导出转义公式', () {
+    final e = parseTasks(
+      '{"tasks":[{"title":"阅读","habit":{"days":21,"time":"20:30","goal":30,"unit":"分钟"}}]}',
+      DateTime(2026, 12, 10),
+    ).single;
+    expect(e.habit!['times'], [1230]);
+    expect(e.habit!['type'], 2);
+    expect(csvCell('=1+1'), '"\'=1+1"');
+  });
+}

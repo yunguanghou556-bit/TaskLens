@@ -1,3 +1,6 @@
+import 'package:tasklens/features/habits/plans.dart';
+import 'package:tasklens/features/habits/report.dart';
+import 'package:go_router/go_router.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,16 +10,73 @@ import 'package:tasklens/domain/entities/task_models.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:tasklens/features/widgets/task_card.dart';
 
-enum StatsRange { week, month, all }
-
 class StatsPage extends ConsumerStatefulWidget {
   const StatsPage({super.key});
-
   @override
   ConsumerState<StatsPage> createState() => _StatsPageState();
 }
 
-class _StatsPageState extends ConsumerState<StatsPage> {
+class _StatsPageState extends ConsumerState<StatsPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController tabs;
+  int last = 0;
+  @override
+  void initState() {
+    super.initState();
+    tabs = TabController(length: 2, vsync: this);
+    tabs.addListener(changed);
+    ref.read(storeProvider).load().then((book) {
+      if (mounted && last == 0 && book.data['statsTab'] == 1) {
+        last = 1;
+        tabs.index = 1;
+      }
+    });
+  }
+
+  void changed() {
+    if (tabs.indexIsChanging || last == tabs.index) return;
+    final index = last = tabs.index;
+    ref.read(storeProvider).change((b) => b.data['statsTab'] = index);
+  }
+
+  @override
+  void dispose() {
+    tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Column(
+      children: [
+        TabBar(
+          controller: tabs,
+          tabs: const [
+            Tab(text: '任务统计'),
+            Tab(text: '打卡统计'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: tabs,
+            children: const [_TaskStats(), HabitReport()],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+enum StatsRange { week, month, year, all }
+
+class _TaskStats extends ConsumerStatefulWidget {
+  const _TaskStats();
+
+  @override
+  ConsumerState<_TaskStats> createState() => _TaskStatsState();
+}
+
+class _TaskStatsState extends ConsumerState<_TaskStats> {
   StatsRange _range = StatsRange.week;
 
   Future<void> _confirmResetStats(int? currentResetAtMs) async {
@@ -86,12 +146,22 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 return false;
               }
               if (_range == StatsRange.all) return true;
-              final days = _range == StatsRange.week ? 7 : 30;
-              final cutoffMs = nowUtc
-                  .subtract(Duration(days: days))
-                  .millisecondsSinceEpoch;
-              return item.row.createdAtUtcMs >= cutoffMs ||
-                  item.row.deadlineAtUtcMs >= cutoffMs;
+              final cutoffMs = switch (_range) {
+                StatsRange.week => DateTime(
+                  nowLocal.year,
+                  nowLocal.month,
+                  nowLocal.day - nowLocal.weekday + 1,
+                ),
+                StatsRange.month => DateTime(nowLocal.year, nowLocal.month),
+                _ => DateTime(nowLocal.year),
+              }.millisecondsSinceEpoch;
+              return [
+                item.row.createdAtUtcMs,
+                item.row.deadlineAtUtcMs,
+                ?item.row.completedAtUtcMs,
+              ].any(
+                (ms) => ms >= cutoffMs && ms <= nowUtc.millisecondsSinceEpoch,
+              );
             }).toList();
 
             final stats = AppDatabase.computeStats(
@@ -99,6 +169,47 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               nowUtc: nowUtc,
               trendDays: _range == StatsRange.month ? 14 : 7,
             );
+
+            void details(int mode) {
+              final rows = filtered
+                  .where(
+                    (t) =>
+                        mode == 0 ||
+                        (mode == 1
+                            ? t.isCompleted
+                            : t.row.deadlineAtUtcMs <=
+                                  nowUtc.millisecondsSinceEpoch),
+                  )
+                  .toList();
+              showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (ctx) => SafeArea(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      if (rows.isEmpty) const ListTile(title: Text('暂无任务')),
+                      for (final task in rows)
+                        ListTile(
+                          title: Text(task.title),
+                          subtitle: Text(
+                            task.deadlineAtLocal.toString().substring(0, 16),
+                          ),
+                          trailing: Icon(
+                            task.isCompleted
+                                ? Icons.check_circle
+                                : Icons.circle_outlined,
+                          ),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            context.push('/task/${task.id}');
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }
 
             final rateText = stats.onTimeRatePercent == null
                 ? '--'
@@ -108,9 +219,11 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 SegmentedButton<StatsRange>(
+                  showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: StatsRange.week, label: Text('近7天')),
-                    ButtonSegment(value: StatsRange.month, label: Text('近30天')),
+                    ButtonSegment(value: StatsRange.week, label: Text('本周')),
+                    ButtonSegment(value: StatsRange.month, label: Text('本月')),
+                    ButtonSegment(value: StatsRange.year, label: Text("本年")),
                     ButtonSegment(value: StatsRange.all, label: Text('全部')),
                   ],
                   selected: {_range},
@@ -168,36 +281,45 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 Row(
                   children: [
                     Expanded(
-                      child: _MetricCard(
-                        value: '${stats.totalCount}',
-                        label: '任务总数',
-                        bgColor: TaskLensColors.brandPurpleSoft,
-                        fgColor: TaskLensColors.brandPurpleDeep,
+                      child: InkWell(
+                        onTap: () => details(0),
+                        child: _MetricCard(
+                          value: '${stats.totalCount}',
+                          label: '任务总数',
+                          bgColor: TaskLensColors.brandPurpleSoft,
+                          fgColor: TaskLensColors.brandPurpleDeep,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _MetricCard(
-                        value: '${stats.completedCount}',
-                        label: '已完成',
-                        bgColor: const Color(0xFFD1FAE5),
-                        fgColor: const Color(0xFF065F46),
+                      child: InkWell(
+                        onTap: () => details(1),
+                        child: _MetricCard(
+                          value: '${stats.completedCount}',
+                          label: '已完成',
+                          bgColor: const Color(0xFFD1FAE5),
+                          fgColor: const Color(0xFF065F46),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _MetricCard(
-                        value: rateText,
-                        label: '准时完成率',
-                        bgColor: const Color(0xFFF3F4F6),
-                        fgColor: const Color(0xFF1F2937),
+                      child: InkWell(
+                        onTap: () => details(2),
+                        child: _MetricCard(
+                          value: rateText,
+                          label: '准时完成率',
+                          bgColor: const Color(0xFFF3F4F6),
+                          fgColor: const Color(0xFF1F2937),
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '准时完成率口径：已到截止期任务中在截止前完成占比（当前已到期 ${stats.duePassedTotalCount} 项，按时完成 ${stats.onTimeCompletedDuePassedCount} 项）',
+                  '完成率 ${stats.totalCount == 0 ? '—' : '${(100 * stats.completedCount / stats.totalCount).round()}%'} · 准时完成率口径：已到截止期任务中在截止前完成占比（当前已到期 ${stats.duePassedTotalCount} 项，按时完成 ${stats.onTimeCompletedDuePassedCount} 项）',
                   style: TextStyle(
                     fontSize: 11,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

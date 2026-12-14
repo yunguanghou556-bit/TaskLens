@@ -31,7 +31,30 @@ static void tasklens_final(sqlite3_context *ctx) {
     sqlite3_result_text(ctx, result, -1, SQLITE_TRANSIENT);
 }
 
+// Daily amount, completed plan-days and focus seconds; one row per plan/date.
+typedef struct { sqlite3_int64 wins, seconds; double amount; } HabitTotals;
+static void habit_step(sqlite3_context *ctx, int argc, sqlite3_value **values) {
+    (void)argc;
+    HabitTotals *t = sqlite3_aggregate_context(ctx, sizeof(HabitTotals));
+    if (!t) { sqlite3_result_error_nomem(ctx); return; }
+    double amount = sqlite3_value_double(values[0]);
+    double goal = sqlite3_value_double(values[1]);
+    if (amount<=0 || goal<=0) return;
+    t->amount += amount;
+    t->wins += amount+1e-8 >= goal;
+    if (sqlite3_value_int(values[2])) t->seconds += (sqlite3_int64)(amount*60+0.5);
+}
+static void habit_final(sqlite3_context *ctx) {
+    HabitTotals *t = sqlite3_aggregate_context(ctx,0);
+    if(!t){ sqlite3_result_text(ctx,"[0,0,0]",-1,SQLITE_STATIC);return; }
+    char buf[128];
+    sqlite3_snprintf(sizeof(buf),buf,"[%lld,%lld,%.15g]",t->wins,t->seconds,t->amount);
+    sqlite3_result_text(ctx,buf,-1,SQLITE_TRANSIENT);
+}
 int tasklens_init(sqlite3 *db) {
+    int rc=sqlite3_create_function(db, "habit_totals", 3, SQLITE_UTF8 | SQLITE_INNOCUOUS,
+        0,0,habit_step,habit_final);
+    if(rc!=SQLITE_OK)return rc;
     return sqlite3_create_function(db, "tasklens_counts", 1,
         SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS,
         0, 0, tasklens_step, tasklens_final);

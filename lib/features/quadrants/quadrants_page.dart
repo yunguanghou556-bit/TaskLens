@@ -325,7 +325,11 @@ class QuadrantTasksPage extends ConsumerWidget {
                               onTap: () => context.push('/task/${task.id}'),
                               onToggleCompleted: (v) => ref
                                   .read(taskActionsProvider)
-                                  .setCompleted(task.id, completed: v),
+                                  .setCompleted(
+                                    task.id,
+                                    context: context,
+                                    completed: v,
+                                  ),
                             ),
                           ),
                           PopupMenuButton<String>(

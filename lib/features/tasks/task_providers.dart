@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart' show BuildContext;
+import 'package:tasklens/features/habits/plans.dart';
+import 'package:tasklens/features/habits/editor.dart' show confirm;
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tasklens/data/database/app_database.dart';
@@ -219,6 +222,14 @@ class TaskActionsController {
       reminderOffsetsSeconds: reminderOffsetsSeconds,
       remindersEnabled: remindersEnabled,
     );
+    final store = _ref.read(storeProvider);
+    if ((await store.load()).plans.any((p) => p.task == taskId)) {
+      await store.change((b) {
+        for (final p in b.plans.where((p) => p.task == taskId && !p.archived)) {
+          p.data['end'] = dayOf(deadlineAtLocal);
+        }
+      });
+    }
     for (final id in cancelledIds) {
       await gateway.cancel(id);
     }
@@ -227,7 +238,46 @@ class TaskActionsController {
     }
   }
 
-  Future<void> setCompleted(String taskId, {required bool completed}) async {
+  Future<void> _linked(
+    String id,
+    BuildContext? context, {
+    bool delete = false,
+  }) async {
+    final store = _ref.read(storeProvider);
+    final matches = (await store.load()).plans.where((p) => p.task == id);
+    if (matches.isEmpty || (!delete && matches.every((p) => p.archived)))
+      return;
+    final archive =
+        context != null &&
+        context.mounted &&
+        await confirm(
+          context,
+          delete ? '删除任务后，如何处理关联打卡？' : '同时归档关联打卡计划？历史记录会保留。',
+          yes: '归档计划',
+          no: delete ? '转为独立计划' : '继续打卡',
+        );
+    if (!delete && !archive) return;
+    await store.change((book) {
+      for (final p in book.plans.where((p) => p.task == id)) {
+        if (archive && !p.archived) {
+          p.finishTimer(DateTime.now());
+          p.data['archived'] = today;
+        }
+        if (delete) {
+          p.data.remove('task');
+          if (!archive && !p.archived) p.data.remove('end');
+        }
+      }
+    });
+  }
+
+  Future<void> setCompleted(
+    String taskId, {
+    required bool completed,
+    BuildContext? context,
+  }) async {
+    if (completed) await _linked(taskId, context);
+
     final db = _ref.read(appDatabaseProvider);
     final gateway = _ref.read(reminderGatewayProvider);
     final cancelledIds = await db.setTaskCompleted(
@@ -246,7 +296,8 @@ class TaskActionsController {
     await _ref.read(appDatabaseProvider).updateTaskQuadrant(taskId, quadrant);
   }
 
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {BuildContext? context}) async {
+    await _linked(taskId, context, delete: true);
     final db = _ref.read(appDatabaseProvider);
     final gateway = _ref.read(reminderGatewayProvider);
     final storage = _ref.read(privateAssetStorageProvider);

@@ -14,19 +14,15 @@ void main() {
     expect(saved.single.key, 'test');
   });
 
-  test('旧配置仍可用，免费入口不允许替换成付费模型', () {
+  test('仅使用 DeepSeek', () {
     final old = VisionConfig.decode({
       'provider': 'deepseek',
       'model': 'deepseek-flash',
       'key': 'test',
     });
     expect(old.endpoint.host, 'api.deepseek.com');
-    const glm = VisionConfig(VisionProvider.glm, 'glm-4.6v-flashx', 'test');
-    expect(glm.endpoint.host, 'open.bigmodel.cn');
-    expect(
-      glm.requestBody('test', 'data:image/png;base64,AA==')['model'],
-      'glm-4.6v-flash',
-    );
+    expect(VisionConfig.availableProfiles({'provider': 'glm'}), isEmpty);
+    expect(old.requestBody('test', 'image')['model'], 'deepseek-flash');
   });
   test('AI 识别按开考时间、日期或 24 小时默认值生成待核对任务', () {
     final now = DateTime(2026, 12, 12, 21, 18);

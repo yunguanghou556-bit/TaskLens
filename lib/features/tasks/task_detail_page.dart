@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/domain/services/reminder_planner.dart';
-import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:tasklens/features/habits/hub.dart';
 import 'package:tasklens/features/tasks/task_editor_page.dart';
 import 'package:tasklens/features/tasks/task_providers.dart';
 import 'package:tasklens/features/widgets/task_card.dart';
@@ -246,7 +246,6 @@ class TaskDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tasksAsync = ref.watch(tasksStreamProvider);
     final nowLocal = ref.watch(liveNowProvider).value ?? DateTime.now();
-    final storage = ref.read(privateAssetStorageProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -462,56 +461,7 @@ class TaskDetailPage extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (task.sources.isNotEmpty) ...[
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '原始截图',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                FutureBuilder<File>(
-                                  future: storage.resolvePrivateFile(
-                                    task.sources.first.asset.privatePath,
-                                  ),
-                                  builder: (context, snap) {
-                                    final file = snap.data;
-                                    if (file == null || !file.existsSync()) {
-                                      return const Text('原图文件不存在');
-                                    }
-                                    return InkWell(
-                                      onTap: () => showDialog<void>(
-                                        context: context,
-                                        builder: (_) => Dialog(
-                                          child: InteractiveViewer(
-                                            child: Image.file(file),
-                                          ),
-                                        ),
-                                      ),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: Image.file(
-                                          file,
-                                          height: 220,
-                                          width: double.infinity,
-                                          fit: BoxFit.contain,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                      TodayHabits(task: task),
                     ],
                   ),
                 ),
@@ -535,6 +485,7 @@ class TaskDetailPage extends ConsumerWidget {
                               .read(taskActionsProvider)
                               .setCompleted(
                                 task.id,
+                                context: context,
                                 completed: !task.isCompleted,
                               ),
                           icon: Icon(
@@ -585,7 +536,7 @@ class TaskDetailPage extends ConsumerWidget {
                           if (confirm == true && context.mounted) {
                             await ref
                                 .read(taskActionsProvider)
-                                .deleteTask(task.id);
+                                .deleteTask(task.id, context: context);
                             if (context.mounted) {
                               if (context.canPop()) {
                                 context.pop();

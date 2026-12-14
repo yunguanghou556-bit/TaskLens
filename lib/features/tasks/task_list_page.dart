@@ -61,10 +61,11 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
       setState(() => _busy = true);
       final actions = ref.read(taskActionsProvider);
       for (final id in ids) {
+        if (!mounted) break;
         if (delete) {
-          await actions.deleteTask(id);
+          await actions.deleteTask(id, context: context);
         } else {
-          await actions.setCompleted(id, completed: true);
+          await actions.setCompleted(id, context: context, completed: true);
         }
         _selected.remove(id);
       }
@@ -348,6 +349,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                                           .read(taskActionsProvider)
                                           .setCompleted(
                                             task.id,
+                                            context: context,
                                             completed: val,
                                           ),
                               );

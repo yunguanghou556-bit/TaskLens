@@ -1,3 +1,4 @@
+import 'package:tasklens/features/habits/plans.dart';
 import 'package:tasklens/features/scan/share_import.dart';
 import 'dart:async';
 import 'package:tasklens/features/tasks/task_providers.dart';
@@ -17,13 +18,22 @@ class TaskLensApp extends ConsumerStatefulWidget {
 }
 
 class _TaskLensAppState extends ConsumerState<TaskLensApp> {
+  AppLifecycleListener? lifecycle;
+  Future<void> refreshPlans() async {
+    final store = ref.read(storeProvider);
+    await store.resume();
+    await store.sync();
+  }
+
   late final ReminderGateway _gateway;
 
   @override
   void initState() {
     super.initState();
     if (Platform.isAndroid) {
+      lifecycle = AppLifecycleListener(onResume: refreshPlans);
       shareBridge.setMethodCallHandler((call) async {
+        if (call.method == 'habitChanged' && mounted) await refreshPlans();
         if (call.method == 'quietTask' && mounted) {
           ref.invalidate(taskMutedProvider(call.arguments as String));
         }
@@ -38,6 +48,7 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
         if (mounted) {
           unawaited(_applyMutes());
           unawaited(_receive());
+          unawaited(refreshPlans());
         }
       });
     }
@@ -89,6 +100,7 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
   @override
   void dispose() {
     if (Platform.isAndroid) {
+      lifecycle?.dispose();
       shareBridge.setMethodCallHandler(null);
     }
     _gateway.setDeepLinkHandler(null);
@@ -97,6 +109,13 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isAndroid) {
+      ref.listen(dateProvider, (prev, next) {
+        if (prev?.value != null && prev?.value != next.value) {
+          unawaited(refreshPlans());
+        }
+      });
+    }
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
