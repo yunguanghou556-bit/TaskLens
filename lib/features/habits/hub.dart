@@ -1,3 +1,5 @@
+import 'package:tasklens/features/widgets/item_actions.dart';
+import 'photos.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
@@ -120,6 +122,31 @@ class PlanTile extends ConsumerWidget {
       subtitle: Text(
         '${p.running > 0 ? '计时中 · ' : ''}$state${p.type == 0 ? '' : ' · ${number(amount)}/${number(p.goal)}${p.unit}'}',
       ),
+      onLongPress: () async {
+        final action = await itemActions(
+          context,
+          p.name,
+          plan: true,
+          editable: !p.archived,
+        );
+        if (!context.mounted) return;
+        if (action == ItemAction.edit) {
+          await page<void>(context, PlanEditor(edit: true, seed: p.data));
+        }
+        if (action == ItemAction.delete &&
+            await confirm(
+              context,
+              '永久删除「${p.name}」及全部打卡记录和照片？关联的普通任务会保留。',
+              yes: '确认删除',
+            )) {
+          await store.change((b) => b.rows.removeWhere((r) => r['id'] == p.id));
+          try {
+            await deletePlanPhotos(p.id);
+          } catch (_) {
+            if (context.mounted) tell(context, '计划已删除，部分照片未能清理');
+          }
+        }
+      },
       onTap: () => page<void>(context, PlanDetail(p.id)),
       trailing: !p.active(d)
           ? const Icon(Icons.chevron_right)
@@ -298,7 +325,7 @@ class _Detail extends ConsumerState<PlanDetail> {
     final first = dayOf(DateTime.utc(month.year, month.month));
     final last = dayOf(DateTime.utc(month.year, month.month + 1, 0));
     final unit = p.weekly > 0 ? '周' : '天';
-    final history = p.logs.keys.map(int.parse).toList()
+    final history = {...p.logs.keys, ...p.pictures.keys}.map(int.parse).toList()
       ..sort((a, b) => b.compareTo(a));
     final sum = history.fold<num>(0, (v, day) => v + p.value(day));
     final color = Color(p.color);
@@ -339,7 +366,7 @@ class _Detail extends ConsumerState<PlanDetail> {
                       '最长 ${m.best} $unit   ·   累计 ${history.where(p.done).length} 天   ·   达标率 ${m.expected == 0 ? '—' : '${(100 * m.count / m.expected).round()}%'}',
                     ),
                     Text(
-                      '累计 ${number(sum)} ${p.unit} · 每个记录日平均 ${number(history.isEmpty ? 0 : sum / history.length)} ${p.unit}',
+                      '累计 ${number(sum)} ${p.unit} · 每个记录日平均 ${number(p.logs.isEmpty ? 0 : sum / p.logs.length)} ${p.unit}',
                     ),
                     Text(
                       '${stamp(p.start)} 至 ${p.until == 99999 ? '长期' : stamp(p.until)}',
@@ -352,6 +379,18 @@ class _Detail extends ConsumerState<PlanDetail> {
                 ),
               ),
             ),
+            if ((p.photos && !ended && p.active(d)) || p.photosOn(d).isNotEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: DayPhotos(
+                    p,
+                    d,
+                    key: ValueKey('today-$d'),
+                    allowAdd: p.photos && !ended && p.active(d),
+                  ),
+                ),
+              ),
             if (!ended && p.active(d)) ...[
               if (p.type == 2) _TimerCard(p),
               ListTile(
@@ -504,12 +543,17 @@ class _Detail extends ConsumerState<PlanDetail> {
                     onPressed: () async {
                       if (await confirm(
                         context,
-                        '永久删除计划及全部打卡记录？此操作无法撤销。',
+                        '永久删除计划、全部打卡记录和照片？此操作无法撤销。',
                         yes: '永久删除',
                       )) {
                         await store.change(
                           (b) => b.rows.removeWhere((r) => r['id'] == p.id),
                         );
+                        try {
+                          await deletePlanPhotos(p.id);
+                        } catch (_) {
+                          if (context.mounted) tell(context, '计划已删除，部分照片未能清理');
+                        }
                         if (context.mounted) Navigator.pop(context);
                       }
                     },
@@ -522,15 +566,29 @@ class _Detail extends ConsumerState<PlanDetail> {
               ),
             const Divider(),
             const Text('历史记录', style: TextStyle(fontWeight: FontWeight.bold)),
-            for (final i in history)
+            for (final i in history) ...[
               ListTile(
                 title: Text(
                   '${stamp(i)}${p.log(i)['back'] == true ? ' · 补卡' : ''}',
                 ),
                 subtitle: Text(p.log(i)['note'] as String? ?? ''),
-                trailing: Text('${number(p.value(i))} ${p.unit}'),
+                trailing: Text(
+                  p.logs.containsKey('$i')
+                      ? '${number(p.value(i))} ${p.unit}'
+                      : '仅照片',
+                ),
                 onTap: () => logDay(context, ref, p, i),
               ),
+              if (i != d &&
+                  (p.photosOn(i).isNotEmpty ||
+                      (p.photos && i >= d - 7 && !p.archived)))
+                DayPhotos(
+                  p,
+                  i,
+                  key: ValueKey('history-$i'),
+                  allowAdd: p.photos && i >= d - 7 && !p.archived,
+                ),
+            ],
           ],
         ),
       ),

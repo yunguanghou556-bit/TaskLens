@@ -32,6 +32,14 @@ void main() {
     await tester.pumpAndSettle();
     final target = find.byKey(const ValueKey('zone-II'));
     final before = tester.getSize(target);
+    await tester.longPress(find.text('实验报告'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑任务'), findsOneWidget);
+    await tester.tap(find.text('删除任务'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认删除任务？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
     final drag = await tester.startGesture(
       tester.getCenter(find.byIcon(Icons.drag_indicator_rounded)),
     );

@@ -1,3 +1,4 @@
+import 'package:tasklens/features/widgets/time_wheel.dart';
 import 'dart:io';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:flutter/material.dart';
@@ -319,7 +320,7 @@ class _Editor extends ConsumerState<PlanEditor> {
       : mask != 127
       ? 1
       : 0;
-  late bool also = initial['custom'] == true,
+  late bool photos = initial['photos'] == true,
       vibrate = initial['vibrate'] != false,
       tomato = initial['tomato'] == true;
   late int work = initial['work'] as int? ?? 25,
@@ -328,6 +329,36 @@ class _Editor extends ConsumerState<PlanEditor> {
     initial['times'] as List<dynamic>? ?? [],
   );
   bool busy = false;
+  Future<void> settings() async {
+    try {
+      await habitChannel.invokeMethod<void>('habitSettings', vibrate);
+    } catch (_) {
+      if (mounted) {
+        await ref.read(reminderGatewayProvider).openAppNotificationSettings();
+      }
+    }
+  }
+
+  Future<void> testReminder() async {
+    try {
+      final gateway = ref.read(reminderGatewayProvider);
+      await gateway.requestNotificationPermission();
+      final msg = await habitChannel.invokeMethod<String>('habitTest', vibrate);
+      if (!mounted) return;
+      if (msg == null || msg.isEmpty) {
+        tell(context, '已发送测试通知，如未听到提示音请检查「声音与振动设置」');
+      } else if (await confirm(context, msg, yes: '检查设置', no: '关闭')) {
+        if (msg == '系统通知未开启') {
+          await gateway.openAppNotificationSettings();
+        } else {
+          await settings();
+        }
+      }
+    } catch (_) {
+      if (mounted) tell(context, '无法发送测试通知，请检查系统通知权限');
+    }
+  }
+
   Future<void> save() async {
     final amount = type == 0 ? 1 : num.tryParse(goal);
     if (name.trim().isEmpty ||
@@ -354,6 +385,7 @@ class _Editor extends ConsumerState<PlanEditor> {
       'type': type,
       'times': times..sort(),
       'vibrate': vibrate,
+      'photos': photos,
       'mask': freq == 1 ? mask : 127,
       'weekly': freq == 2 ? weekly.clamp(1, 7) : 0,
       'step': freq == 3 ? step.clamp(2, 365) : 1,
@@ -364,8 +396,8 @@ class _Editor extends ConsumerState<PlanEditor> {
     setState(() => busy = true);
     try {
       await ref.read(storeProvider).change((b) {
-        if (widget.template || also) {
-          final key = widget.template ? initial['id'] : null;
+        if (widget.template) {
+          final key = initial['id'];
           if (key == null) {
             b.templates.add({...config, 'id': const Uuid().v4()});
           } else {
@@ -395,9 +427,28 @@ class _Editor extends ConsumerState<PlanEditor> {
           times.isNotEmpty &&
           !widget.template) {
         try {
-          await ref
-              .read(reminderGatewayProvider)
-              .requestNotificationPermission();
+          final gateway = ref.read(reminderGatewayProvider);
+          await gateway.requestNotificationPermission();
+          final permissions = await gateway.getPermissionState();
+          if (mounted && !permissions.notificationsEnabled) {
+            if (await confirm(
+              context,
+              '计划已保存。系统通知未开启，是否前往设置？',
+              yes: '打开设置',
+              no: '稍后',
+            )) {
+              await gateway.openAppNotificationSettings();
+            }
+          } else if (mounted && !permissions.exactAlarmAllowed) {
+            if (await confirm(
+              context,
+              '计划已保存。允许精确闹钟可减少提醒延迟。',
+              yes: '前往授权',
+              no: '稍后',
+            )) {
+              await gateway.requestExactAlarmAccess();
+            }
+          }
         } catch (_) {
           if (mounted) tell(context, '请在设置中检查通知权限');
         }
@@ -512,11 +563,14 @@ class _Editor extends ConsumerState<PlanEditor> {
                 ),
             ],
           ),
+          const SizedBox(height: 14),
+          const Text('计划主题色', style: TextStyle(fontWeight: FontWeight.w600)),
           Wrap(
             children: [
               for (var i = 0; i < palette.length; i++)
                 IconButton(
                   onPressed: () => setState(() => color = i),
+                  tooltip: const ['紫色', '蓝色', '绿色', '橙色', '玫红色', '蓝灰色'][i],
                   color: Color(palette[i]),
                   icon: Icon(
                     i == color ? Icons.check_circle : Icons.circle_outlined,
@@ -529,6 +583,25 @@ class _Editor extends ConsumerState<PlanEditor> {
             goal = v == 2 ? '30' : '1';
             unit = '次';
           }),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              const [
+                '例如早起，每天点一次「打卡」就算完成。',
+                '例如每天喝 8 杯水，每点一次加 1。',
+                '例如学习 60 分钟，可分段计时或手动补录。',
+                '例如跑步 3.5 公里，手动填写当天累计数值。',
+              ][type],
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('拍照记录'),
+            subtitle: const Text('每天可拍多张或从相册多选，仅保存在本机。不拍照也能打卡。'),
+            value: photos,
+            onChanged: (v) => setState(() => photos = v),
+          ),
           if (type != 0)
             Row(
               children: [
@@ -633,7 +706,8 @@ class _Editor extends ConsumerState<PlanEditor> {
             title: const Text('提醒时间'),
             trailing: const Icon(Icons.add_alarm),
             onTap: () async {
-              final t = await showTimePicker(
+              final t = await pickClock(
+                title: '添加提醒时间',
                 context: context,
                 initialTime: const TimeOfDay(hour: 20, minute: 0),
               );
@@ -648,22 +722,45 @@ class _Editor extends ConsumerState<PlanEditor> {
               for (final m in times)
                 InputChip(
                   label: Text(clockText(m * 60).substring(0, 5)),
+                  onPressed: () async {
+                    final t = await pickClock(
+                      context: context,
+                      title: '修改提醒时间',
+                      initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
+                    );
+                    if (t == null || !mounted) return;
+                    final n = t.hour * 60 + t.minute;
+                    if (n != m && times.contains(n)) {
+                      tell(context, '该时间已有提醒');
+                      return;
+                    }
+                    setState(() {
+                      times[times.indexOf(m)] = n;
+                      times.sort();
+                    });
+                  },
                   onDeleted: () => setState(() => times.remove(m)),
                 ),
             ],
           ),
-          if (times.isNotEmpty)
+          if (times.isNotEmpty) ...[
             SwitchListTile(
               title: const Text('提醒时振动'),
               value: vibrate,
               onChanged: (v) => setState(() => vibrate = v),
             ),
-          if (!widget.template)
-            SwitchListTile(
-              value: also,
-              title: const Text('同时保存为快速创建模板'),
-              onChanged: (v) => setState(() => also = v),
-            ),
+            if (Platform.isAndroid)
+              Wrap(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: testReminder,
+                    icon: const Icon(Icons.notifications_active_outlined),
+                    label: const Text('测试提醒'),
+                  ),
+                  TextButton(onPressed: settings, child: const Text('声音与振动设置')),
+                ],
+              ),
+          ],
         ],
       ),
     );

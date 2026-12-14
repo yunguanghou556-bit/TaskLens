@@ -1,3 +1,4 @@
+import 'package:tasklens/features/widgets/time_wheel.dart';
 import 'package:tasklens/features/habits/editor.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -42,9 +43,10 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
       lastDate: DateTime(2101),
     );
     if (!mounted || date == null) return;
-    final time = await showTimePicker(
+    final time = await pickClock(
       context: context,
       initialTime: TimeOfDay.fromDateTime(item.deadline),
+      title: '选择截止时间',
     );
     if (!mounted || time == null) return;
     item.timeHint = null;

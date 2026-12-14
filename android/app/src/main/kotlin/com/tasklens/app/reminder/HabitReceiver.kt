@@ -108,24 +108,77 @@ class HabitReceiver : BroadcastReceiver() {
             }
             rows.forEach { next(c,it) }
         }
-        private fun notifyPlan(c: Context, p: JSONObject, d: Int) {
+        private val pattern = longArrayOf(0,450,200,450,200,600)
+        private fun tone(c: Context) = if (NotificationFactory.urgent(c))
+            android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
+        else android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
+
+        private fun channel(c: Context, buzz: Boolean): String {
+            val urgent = NotificationFactory.urgent(c)
+            val key = "checkin_v2_${urgent}_$buzz"
+            if (Build.VERSION.SDK_INT >= 26) {
+                val manager = requireNotNull(c.getSystemService(NotificationManager::class.java))
+                if (manager.getNotificationChannel(key) == null) {
+                    val name = (if (urgent) "打卡闹钟" else "打卡提醒") + (if (buzz) "（声音与振动）" else "（仅声音）")
+                    val usage = if (urgent) android.media.AudioAttributes.USAGE_ALARM else android.media.AudioAttributes.USAGE_NOTIFICATION
+                    val attributes = android.media.AudioAttributes.Builder().setUsage(usage)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                    manager.createNotificationChannel(NotificationChannel(key,name,NotificationManager.IMPORTANCE_HIGH).apply {
+                        setSound(tone(c),attributes)
+                        if (buzz) vibrationPattern = pattern
+                        enableVibration(buzz)
+                    })
+                }
+            }
+            return key
+        }
+        fun settings(c: Context, buzz: Boolean) {
+            val intent = if (Build.VERSION.SDK_INT >= 26) {
+                Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.packageName)
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,channel(c,buzz))
+            } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${c.packageName}"))
+            c.startActivity(intent)
+        }
+        fun test(c: Context, buzz: Boolean): String {
+            val manager = requireNotNull(c.getSystemService(NotificationManager::class.java))
+            if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) return "系统通知未开启"
+            if (Build.VERSION.SDK_INT >= 26) {
+                val state = manager.getNotificationChannel(channel(c,buzz))
+                if (state == null || state.importance < NotificationManager.IMPORTANCE_DEFAULT) return "打卡通知已关闭或设为静默"
+                if (state.sound == null) return "打卡通知未设置提示音"
+                if (buzz && !state.shouldVibrate()) return "系统已关闭此通道的振动"
+            }
+            notifyPlan(c,JSONObject().put("id","preview").put("name","打卡提醒测试").put("vibrate",buzz),0,true)
+            val audio = requireNotNull(c.getSystemService(android.media.AudioManager::class.java))
+            val stream = if (NotificationFactory.urgent(c)) android.media.AudioManager.STREAM_ALARM else android.media.AudioManager.STREAM_NOTIFICATION
+            if (audio.getStreamVolume(stream) == 0) return "测试通知已发送，当前提示音音量为零"
+            if (audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return "测试通知已发送，手机处于静音或振动模式"
+            if (manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return "测试通知已发送，请检查免打扰设置"
+            return ""
+        }
+        private fun notifyPlan(c: Context, p: JSONObject, d: Int, preview: Boolean = false) {
             val manager = requireNotNull(c.getSystemService(NotificationManager::class.java))
             val buzz = p.optBoolean("vibrate",true)
-            val channel = "habit_$buzz"
-            if (Build.VERSION.SDK_INT >= 26) {
-                val name = if (buzz) "打卡提醒" else "打卡提醒（无振动）"
-                manager.createNotificationChannel(NotificationChannel(channel,name,NotificationManager.IMPORTANCE_DEFAULT).apply { enableVibration(buzz) })
-            }
             val id = p.getString("id")
             val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
-            val note = NotificationCompat.Builder(c,channel)
+            val note = NotificationCompat.Builder(c,channel(c,buzz))
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(p.getString("name")).setContentText("今日计划还未达标，完成后可直接打卡")
-                .setAutoCancel(true).setVibrate(if (buzz) longArrayOf(0,250) else longArrayOf(0))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setContentTitle(p.getString("name"))
+                .setContentText(if (preview) "这是一次测试，不会修改打卡记录" else "今日计划还未达标，完成后可直接打卡")
+                .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_IMMUTABLE))
-                .addAction(0,"打卡",action(c,id,"done",d))
-                .addAction(0,"10 分钟后",action(c,id,"snooze",d))
-            try { manager.notify(id,1,note.build()) } catch (_: SecurityException) { }
+            if (Build.VERSION.SDK_INT < 26) {
+                note.setSound(tone(c),if (NotificationFactory.urgent(c)) android.media.AudioManager.STREAM_ALARM else android.media.AudioManager.STREAM_NOTIFICATION)
+                if (buzz) note.setVibrate(pattern)
+            }
+            if (!preview) {
+                note.addAction(0,"打卡",action(c,id,"done",d))
+                    .addAction(0,"10 分钟后",action(c,id,"snooze",d))
+            } else note.setTimeoutAfter(15000)
+            try { manager.notify(id,1,note.build()) } catch (e: SecurityException) { if(preview) throw e }
         }
         @Synchronized private fun receive(c: Context, intent: Intent) {
             val id = intent.getStringExtra("id") ?: return

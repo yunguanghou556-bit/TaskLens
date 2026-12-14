@@ -161,6 +161,13 @@ class MainActivity : FlutterActivity() {
         ).also { bridge ->
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "habitTest" -> runCatching {
+                        result.success(HabitReceiver.test(this,call.arguments == true))
+                    }.onFailure { result.error("test","无法发送测试通知",null) }
+                    "habitSettings" -> runCatching {
+                        HabitReceiver.settings(this,call.arguments == true)
+                        result.success(null)
+                    }.onFailure { result.error("settings","无法打开通知通道",null) }
                     "habitSync" -> {
                         HabitReceiver.refresh(this,call.arguments as String)
                         result.success(null)

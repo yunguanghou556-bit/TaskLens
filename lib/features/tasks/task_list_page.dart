@@ -1,3 +1,4 @@
+import 'package:tasklens/features/tasks/task_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -334,7 +335,15 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                             itemBuilder: (context, index) {
                               final task = filtered[index];
                               return TaskCard(
-                                onLongPress: () => _toggle(task.id),
+                                onLongPress: selecting
+                                    ? () => _toggle(task.id)
+                                    : () => taskMenu(
+                                        context,
+                                        ref,
+                                        task.id,
+                                        task.title,
+                                        select: () => _toggle(task.id),
+                                      ),
                                 selected: selecting
                                     ? _selected.contains(task.id)
                                     : null,

@@ -1,7 +1,7 @@
 name: tasklens
 description: "TaskLens — 面向大学生的本地优先截图标注与截止提醒任务管理应用"
 publish_to: 'none'
-version: 0.2.0+6
+version: 0.2.1+7
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -9,6 +9,9 @@ environment:
 
 dependencies:
   flutter:
+    sdk: flutter
+
+  flutter_localizations:
     sdk: flutter
 
   # 状态管理与路由

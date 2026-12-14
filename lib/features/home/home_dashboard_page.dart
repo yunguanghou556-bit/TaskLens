@@ -1,3 +1,4 @@
+import 'package:tasklens/features/tasks/task_menu.dart';
 import 'package:tasklens/features/habits/hub.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,6 +91,8 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
@@ -118,6 +121,8 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
@@ -146,6 +151,8 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),

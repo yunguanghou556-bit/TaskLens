@@ -58,7 +58,7 @@ String clockText(int sec) => [
   sec ~/ 60 % 60,
   sec % 60,
 ].map((v) => v.toString().padLeft(2, '0')).join(':');
-const types = ['一键', '数量', '计时', '自定义'];
+const types = ['点一次即完成', '按数量累计', '计时', '手动记录数值'];
 const palette = [
   0xff7242cf,
   0xff1565c0,
@@ -97,6 +97,26 @@ class Plan {
   String get name => data['name'] as String;
   String get icon => data['icon'] as String? ?? '🎯';
   String? get task => data['task'] as String?;
+  bool get photos => data['photos'] == true;
+  Json get pictures =>
+      data.putIfAbsent('pictures', () => <String, dynamic>{}) as Json;
+  List<String> photosOn(int d) => (pictures['$d'] as List<dynamic>? ?? [])
+      .cast<String>()
+      .where((name) => RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(name))
+      .toList();
+  void addPictures(int d, List<String> names) {
+    pictures['$d'] = [...photosOn(d), ...names];
+  }
+
+  void removePicture(int d, String name) {
+    final remaining = photosOn(d)..remove(name);
+    if (remaining.isEmpty) {
+      pictures.remove('$d');
+    } else {
+      pictures['$d'] = remaining;
+    }
+  }
+
   int get color => palette[data['color'] as int? ?? 0];
   int get type => data['type'] as int? ?? 0;
   num get goal => data['goal'] as num? ?? 1;
@@ -293,7 +313,10 @@ class HabitStore {
       db.appSettings,
     )..where((r) => r.key.equals(bookKey))).getSingleOrNull())?.value,
   );
-  Future<void> change(void Function(Book) edit) async {
+  Future<void> change(
+    void Function(Book) edit, {
+    bool syncReminders = true,
+  }) async {
     await db.transaction(() async {
       final b = await load();
       edit(b);
@@ -307,7 +330,7 @@ class HabitStore {
             ),
           );
     });
-    await sync();
+    if (syncReminders) await sync();
   }
 
   Future<void> sync() async {

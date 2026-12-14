@@ -1,3 +1,4 @@
+import 'package:tasklens/features/widgets/time_wheel.dart';
 import 'dart:io';
 import 'package:tasklens/services/reminders/android_delivery.dart';
 import 'package:tasklens/domain/entities/task_models.dart';
@@ -163,9 +164,11 @@ class TaskDetailPage extends ConsumerWidget {
           lastDate: DateTime(2200),
         );
         if (date == null || !context.mounted) return;
-        final time = await showTimePicker(
+        final time = await pickClock(
           context: context,
           initialTime: TimeOfDay.fromDateTime(current),
+          title: '选择$field',
+          seconds: field == '开始时间' ? null : current.second,
         );
         if (time == null) return;
         final value = DateTime(
@@ -174,6 +177,7 @@ class TaskDetailPage extends ConsumerWidget {
           date.day,
           time.hour,
           time.minute,
+          time.second,
         );
         if (field == '开始时间') {
           start = value;

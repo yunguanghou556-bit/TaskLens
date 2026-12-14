@@ -6,6 +6,31 @@ import 'package:tasklens/features/habits/report.dart';
 import 'package:tasklens/services/vision.dart';
 
 void main() {
+  test('多图记录独立于进度，跨日期隔离，关闭拍照不清空历史', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final store = HabitStore(db);
+    await store.change((b) {
+      final id = b.add({'name': '运动', 'photos': true, 'start': today - 1});
+      final p = b.find(id)!;
+      p.addPictures(today, ['a', 'b']);
+      p.addPictures(today, ['c']);
+      p.addPictures(today - 1, ['y']);
+      expect(p.done(today), false);
+      p.record(today, 1, '完成');
+      p.data['photos'] = false;
+    });
+    final p = (await store.load()).plans.single;
+    expect(p.photosOn(today), ['a', 'b', 'c']);
+    p.removePicture(today, 'b');
+    expect(p.photosOn(today), ['a', 'c']);
+    expect(p.done(today), true);
+    expect(p.photosOn(today - 1), ['y']);
+    p.record(today, 0, '');
+    expect(p.photosOn(today), ['a', 'c']);
+    expect(p.photos, false);
+  });
+
   test('持久化关联打卡、模板设置与独立计划', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);

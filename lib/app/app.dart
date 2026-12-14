@@ -1,3 +1,4 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tasklens/features/habits/plans.dart';
 import 'package:tasklens/features/scan/share_import.dart';
 import 'dart:async';
@@ -120,6 +121,9 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
 
     return MaterialApp.router(
       title: 'TaskLens',
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: TaskLensTheme.light(),
       darkTheme: TaskLensTheme.dark(),

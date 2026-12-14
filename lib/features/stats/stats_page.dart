@@ -1,3 +1,4 @@
+import 'package:tasklens/features/tasks/task_menu.dart';
 import 'package:tasklens/features/habits/plans.dart';
 import 'package:tasklens/features/habits/report.dart';
 import 'package:go_router/go_router.dart';
@@ -192,6 +193,10 @@ class _TaskStatsState extends ConsumerState<_TaskStats> {
                       for (final task in rows)
                         ListTile(
                           title: Text(task.title),
+                          onLongPress: () {
+                            Navigator.pop(ctx);
+                            taskMenu(context, ref, task.id, task.title);
+                          },
                           subtitle: Text(
                             task.deadlineAtLocal.toString().substring(0, 16),
                           ),
