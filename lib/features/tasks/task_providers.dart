@@ -227,6 +227,7 @@ class TaskActionsController {
       await store.change((b) {
         for (final p in b.plans.where((p) => p.task == taskId && !p.archived)) {
           p.data['end'] = dayOf(deadlineAtLocal);
+          p.data['deadline'] = deadlineAtLocal.millisecondsSinceEpoch;
         }
       });
     }
@@ -245,8 +246,9 @@ class TaskActionsController {
   }) async {
     final store = _ref.read(storeProvider);
     final matches = (await store.load()).plans.where((p) => p.task == id);
-    if (matches.isEmpty || (!delete && matches.every((p) => p.archived)))
+    if (matches.isEmpty || (!delete && matches.every((p) => p.archived))) {
       return;
+    }
     final archive =
         context != null &&
         context.mounted &&
@@ -265,6 +267,7 @@ class TaskActionsController {
         }
         if (delete) {
           p.data.remove('task');
+          p.data.remove('deadline');
           if (!archive && !p.archived) p.data.remove('end');
         }
       }

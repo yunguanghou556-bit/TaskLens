@@ -5,6 +5,10 @@ import 'editor.dart';
 import 'plans.dart';
 
 Future<void> logDay(BuildContext c, WidgetRef ref, Plan p, int d) async {
+  if (d == today && (p.expired || p.running > 0)) {
+    tell(c, p.expired ? '关联任务已到期' : '请先暂停计时');
+    return;
+  }
   if (d < today - 7 ||
       d > today ||
       p.archived ||
@@ -73,11 +77,12 @@ Future<void> logDay(BuildContext c, WidgetRef ref, Plan p, int d) async {
       ),
     ),
   );
-  if (result != null)
+  if (result != null) {
     await store.change((b) {
       final plan = b.find(p.id)!;
       plan.record(d, result, result == 0 ? '' : note);
     });
+  }
 }
 
 class PlanTile extends ConsumerWidget {
@@ -88,7 +93,7 @@ class PlanTile extends ConsumerWidget {
     final d = today;
     final store = ref.read(storeProvider);
     final amount = p.value(d);
-    final closed = p.archived || d > p.end;
+    final closed = p.archived || p.expired || d > p.end;
     final state = closed
         ? '已结束'
         : p.paused(d)
@@ -258,7 +263,7 @@ class AllHabits extends ConsumerWidget {
                 ),
               ),
               for (final p in plans.where(
-                (v) => (v.archived || v.end < d) == end,
+                (v) => (v.archived || v.expired || v.end < d) == end,
               ))
                 Card(child: PlanTile(p)),
             ],
@@ -297,7 +302,7 @@ class _Detail extends ConsumerState<PlanDetail> {
       ..sort((a, b) => b.compareTo(a));
     final sum = history.fold<num>(0, (v, day) => v + p.value(day));
     final color = Color(p.color);
-    final ended = p.archived || p.end < d;
+    final ended = p.archived || p.expired || p.end < d;
     return Scaffold(
       appBar: AppBar(
         title: Text('${p.icon} ${p.name}'),

@@ -137,9 +137,8 @@ class VisionConfig {
       if (response.statusCode != 200) {
         throw FormatException(switch (response.statusCode) {
           401 || 403 => '请检查 API Key、账号权限和模型授权',
-
           402 || 429 => '请检查余额、配额或稍后重试',
-          400 || 404 => '请核对视觉模型 ID 或接入点，或缩小图片',
+          400 || 404 => 'DeepSeek 未能处理这张图片，请检查账号权限或裁剪图片重试',
           _ => '识图服务返回 ${response.statusCode}，请稍后重试',
         });
       }

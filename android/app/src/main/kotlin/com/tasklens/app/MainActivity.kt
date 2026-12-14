@@ -1,5 +1,6 @@
 package com.tasklens.app
 
+import com.tasklens.app.reminder.HabitReceiver
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.view.WindowCompat
@@ -20,11 +21,40 @@ class MainActivity : FlutterActivity() {
     private var stopDialog: android.app.AlertDialog? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refresh = Runnable { showStopButton() }
+    private val habitListener: () -> Unit = { shareChannel?.invokeMethod("habitChanged", null) }
+    private var exportResult: io.flutter.plugin.common.MethodChannel.Result? = null
+    private var csv: String? = null
+
+    @Deprecated("FlutterActivity activity result bridge")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 7302) {
+            super.onActivityResult(requestCode,resultCode,data)
+            return
+        }
+        val result = exportResult ?: return
+        val content = csv.orEmpty()
+        exportResult = null
+        csv = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(false)
+            return
+        }
+        kotlin.concurrent.thread {
+            val written = runCatching {
+                checkNotNull(contentResolver.openOutputStream(uri,"wt")).use { it.write(content.toByteArray()) }
+            }
+            handler.post {
+                if (written.isSuccess) result.success(true) else result.error("write","导出失败",null)
+            }
+        }
+    }
     private val muteListener: () -> Unit = { shareChannel?.invokeMethod("muted", null) }
     private val listener: () -> Unit = { handler.post(refresh) }
 
     override fun onResume() {
         super.onResume()
+        HabitReceiver.changed = habitListener
         ReminderReceiver.onMute = muteListener
         muteListener()
         NotificationFactory.onPulse = listener
@@ -32,6 +62,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        if (HabitReceiver.changed === habitListener) HabitReceiver.changed = null
         if (ReminderReceiver.onMute === muteListener) ReminderReceiver.onMute = null
         if (NotificationFactory.onPulse === listener) NotificationFactory.onPulse = null
         handler.removeCallbacks(refresh)
@@ -130,6 +161,34 @@ class MainActivity : FlutterActivity() {
         ).also { bridge ->
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "habitSync" -> {
+                        HabitReceiver.refresh(this,call.arguments as String)
+                        result.success(null)
+                    }
+                    "habitPending" -> result.success(HabitReceiver.pending(this).toList())
+                    "habitAck" -> {
+                        HabitReceiver.ack(this,(call.arguments as List<*>).filterIsInstance<String>())
+                        result.success(null)
+                    }
+                    "habitCsv" -> {
+                        if (exportResult != null) {
+                            result.error("busy","正在导出",null)
+                        } else {
+                            exportResult = result
+                            csv = call.arguments as String
+                            runCatching {
+                                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "text/csv"
+                                    putExtra(Intent.EXTRA_TITLE,"TaskLens-打卡.csv")
+                                },7302)
+                            }.onFailure {
+                                csv = null
+                                exportResult = null
+                                result.error("intent","无法打开文件管理器",null)
+                            }
+                        }
+                    }
                     "compactImage" -> {
                         val path = call.arguments as String
                         kotlin.concurrent.thread {

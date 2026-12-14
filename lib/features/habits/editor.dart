@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -376,6 +378,7 @@ class _Editor extends ConsumerState<PlanEditor> {
             'start': start,
             'end': end,
             'task': widget.task?.id ?? initial['task'],
+            'deadline': widget.task?.row.deadlineAtUtcMs ?? initial['deadline'],
             'description': initial['description'],
           };
           if (widget.edit) {
@@ -387,6 +390,18 @@ class _Editor extends ConsumerState<PlanEditor> {
           }
         }
       });
+      if (mounted &&
+          Platform.isAndroid &&
+          times.isNotEmpty &&
+          !widget.template) {
+        try {
+          await ref
+              .read(reminderGatewayProvider)
+              .requestNotificationPermission();
+        } catch (_) {
+          if (mounted) tell(context, '请在设置中检查通知权限');
+        }
+      }
       if (mounted) {
         if (initial['ai'] == true) {
           Navigator.pop(context, true);
@@ -580,30 +595,39 @@ class _Editor extends ConsumerState<PlanEditor> {
                 if (d != null && mounted) setState(() => start = d);
               },
             ),
-            ListTile(
-              title: const Text('结束日期'),
-              subtitle: Text(end == null ? '长期坚持' : stamp(end!)),
-              trailing: IconButton(
-                onPressed: () => setState(() => end = null),
-                icon: const Icon(Icons.clear),
+            if (widget.task == null && initial['task'] == null) ...[
+              ListTile(
+                title: const Text('结束日期'),
+                subtitle: Text(end == null ? '长期坚持' : stamp(end!)),
+                trailing: IconButton(
+                  onPressed: () => setState(() => end = null),
+                  icon: const Icon(Icons.clear),
+                ),
+                onTap: () async {
+                  final d = await pickDay(context, end ?? start);
+                  if (d != null && mounted) setState(() => end = d);
+                },
               ),
-              onTap: () async {
-                final d = await pickDay(context, end ?? start);
-                if (d != null && mounted) setState(() => end = d);
-              },
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final n in [21, 30, 100])
-                  ActionChip(
-                    label: Text('$n 天'),
-                    onPressed: () => setState(() => end = start + n - 1),
-                  ),
-              ],
-            ),
-            if (widget.task != null || initial['task'] != null)
-              const Text('关联任务到期后停止打卡，历史记录保留。'),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final n in [21, 30, 100])
+                    ActionChip(
+                      label: Text('$n 天'),
+                      onPressed: () => setState(() => end = start + n - 1),
+                    ),
+                ],
+              ),
+            ] else
+              ListTile(
+                title: const Text('跟随任务截止时间'),
+                subtitle: Text(
+                  DateTime.fromMillisecondsSinceEpoch(
+                    widget.task?.row.deadlineAtUtcMs ??
+                        initial['deadline'] as int,
+                  ).toString().substring(0, 16),
+                ),
+              ),
           ],
           ListTile(
             title: const Text('提醒时间'),

@@ -166,8 +166,9 @@ class _BatchReviewState extends ConsumerState<BatchReview> {
                                         },
                                       ),
                                     );
-                                    if (mounted && saved == true)
+                                    if (mounted && saved == true) {
                                       setState(() => item.created = true);
+                                    }
                                   },
                           ),
                         ListTile(

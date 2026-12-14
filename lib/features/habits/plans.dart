@@ -102,7 +102,12 @@ class Plan {
   num get goal => data['goal'] as num? ?? 1;
   String get unit => data['unit'] as String? ?? '次';
   int get start => data['start'] as int;
-  int get end => data['end'] as int? ?? 99999;
+  int? get deadline => data['deadline'] as int?;
+  bool get expired =>
+      deadline != null && deadline! <= DateTime.now().millisecondsSinceEpoch;
+  int get end => deadline == null
+      ? data['end'] as int? ?? 99999
+      : dayOf(DateTime.fromMillisecondsSinceEpoch(deadline!));
   bool get archived => data['archived'] != null;
   int get until => math.min(end, data['archived'] as int? ?? 99999);
   int get weekly => data['weekly'] as int? ?? 0;
@@ -136,6 +141,7 @@ class Plan {
 
   bool active(int d) =>
       !archived &&
+      !expired &&
       scheduled(d) &&
       (weekly == 0 || done(d) || weekWins(d) < weekly);
   int get running => data['since'] as int? ?? 0;
@@ -145,7 +151,10 @@ class Plan {
   int elapsed(DateTime now) {
     if (running == 0) return 0;
     final t = DateTime.fromMillisecondsSinceEpoch(running);
-    final cutoff = DateTime(t.year, t.month, t.day + 1);
+    var cutoff = DateTime(t.year, t.month, t.day + 1);
+    if (deadline != null && deadline! < cutoff.millisecondsSinceEpoch) {
+      cutoff = DateTime.fromMillisecondsSinceEpoch(deadline!);
+    }
     return math.max(
       0,
       (now.isBefore(cutoff) ? now : cutoff).difference(t).inSeconds,
@@ -167,13 +176,14 @@ class Plan {
     data['phase'] =
         ((data['phase'] as int? ?? 0) + elapsed(now)) % (work + rest);
     data.remove('since');
-    if (seconds > 0)
+    if (seconds > 0) {
       record(
         d,
         value(d) + seconds / 60,
         log(d)['note'] as String? ?? '',
         auto: true,
       );
+    }
   }
 
   void record(int d, num amount, String note, {bool auto = false}) {
@@ -265,6 +275,7 @@ final habitsProvider = StreamProvider<Book>((ref) {
 });
 final dateProvider = StreamProvider<int>((ref) async* {
   yield today;
+  if (!Platform.isAndroid) return;
   yield* Stream<int>.periodic(
     const Duration(seconds: 20),
     (_) => today,
@@ -308,11 +319,24 @@ class HabitStore {
         jsonEncode([
           for (final p in b.plans)
             if (!p.archived &&
+                !p.expired &&
                 p.end >= today &&
                 (p.data['times'] as List<dynamic>? ?? []).isNotEmpty)
               {
-                ...p.data,
-                'logs': null,
+                for (final field in [
+                  'id',
+                  'name',
+                  'times',
+                  'vibrate',
+                  'start',
+                  'step',
+                  'mask',
+                  'weekly',
+                  'pauses',
+                  'deadline',
+                ])
+                  field: p.data[field],
+                'end': p.end,
                 'done': [
                   for (var i = monday(today); i <= today; i++)
                     if (p.done(i)) i,
@@ -334,17 +358,25 @@ class HabitStore {
         !book.plans.any(
           (p) =>
               p.running > 0 &&
-              dayOf(DateTime.fromMillisecondsSinceEpoch(p.running)) < today,
-        ))
+              (p.expired ||
+                  dayOf(DateTime.fromMillisecondsSinceEpoch(p.running)) <
+                      today),
+        )) {
       return;
+    }
     await change((b) {
       for (final p in b.plans) {
         if (p.running > 0 &&
-            dayOf(DateTime.fromMillisecondsSinceEpoch(p.running)) < today) {
+            (p.expired ||
+                dayOf(DateTime.fromMillisecondsSinceEpoch(p.running)) <
+                    today)) {
           p.finishTimer(DateTime.now());
         }
         for (final k in keys.where((k) => k.startsWith('${p.id}:'))) {
           final day = int.parse(k.split(':').last);
+          if (day == today && p.running > 0) {
+            p.finishTimer(DateTime.now());
+          }
           if (!p.done(day) && p.scheduled(day)) {
             p.record(
               day,

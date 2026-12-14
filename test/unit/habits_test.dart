@@ -1,9 +1,28 @@
+import 'package:drift/native.dart';
+import 'package:tasklens/data/database/app_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/features/habits/plans.dart';
 import 'package:tasklens/features/habits/report.dart';
 import 'package:tasklens/services/vision.dart';
 
 void main() {
+  test('持久化关联打卡、模板设置与独立计划', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final store = HabitStore(db);
+    await store.change((b) {
+      b.templates.first['hidden'] = true;
+      final id = b.add({'task': 'study', 'name': '复习'});
+      b.find(id)!.record(today, 1, '一章');
+      b.add({'name': '运动'});
+    });
+    final b = await store.load();
+    expect(b.plans.length, 2);
+    expect(b.plans.first.done(today), true);
+    expect(b.plans.last.task, isNull);
+    expect(b.templates.first['hidden'], true);
+  });
+
   test('暂停跳过，补卡恢复连续，撤销还原', () {
     final d = today - 5;
     final p = Plan({
