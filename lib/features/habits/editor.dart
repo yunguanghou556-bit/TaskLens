@@ -728,7 +728,7 @@ class _Editor extends ConsumerState<PlanEditor> {
                       title: '修改提醒时间',
                       initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
                     );
-                    if (t == null || !mounted) return;
+                    if (t == null || !context.mounted) return;
                     final n = t.hour * 60 + t.minute;
                     if (n != m && times.contains(n)) {
                       tell(context, '该时间已有提醒');

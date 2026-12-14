@@ -132,6 +132,7 @@ class PlanTile extends ConsumerWidget {
         if (!context.mounted) return;
         if (action == ItemAction.edit) {
           await page<void>(context, PlanEditor(edit: true, seed: p.data));
+          return;
         }
         if (action == ItemAction.delete &&
             await confirm(
