@@ -173,10 +173,7 @@ class _DayPhotosState extends ConsumerState<DayPhotos> {
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       children: [
-                                        Icon(
-                                          Icons.photo_outlined,
-                                          size: 22,
-                                        ),
+                                        Icon(Icons.photo_outlined, size: 22),
                                         SizedBox(height: 4),
                                         Text(
                                           '仅存原设备',

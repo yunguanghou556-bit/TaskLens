@@ -130,7 +130,8 @@ class DartIoCloudTransport {
     if (handler != null) {
       return handler!(req);
     }
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final request = await client.openUrl(req.method, req.uri);
       request.followRedirects = false;
@@ -139,7 +140,10 @@ class DartIoCloudTransport {
         request.add(utf8.encode(req.body!));
       }
       final response = await request.close().timeout(timeout);
-      final body = await response.transform(utf8.decoder).join().timeout(timeout);
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(timeout);
       return CloudHttpResponse(statusCode: response.statusCode, body: body);
     } finally {
       client.close(force: true);
@@ -169,7 +173,8 @@ class CloudAuthService {
 
   static String normalizeEmail(String raw) => raw.trim().toLowerCase();
 
-  static bool isValidEmail(String raw) => _emailRegex.hasMatch(normalizeEmail(raw));
+  static bool isValidEmail(String raw) =>
+      _emailRegex.hasMatch(normalizeEmail(raw));
 
   void _requireConfigured() {
     if (!_config.isConfigured) {
@@ -220,10 +225,7 @@ class CloudAuthService {
       path: '/auth/v1/verification',
       bearerToken: _config.publishableKey,
       deviceId: deviceId,
-      body: {
-        'email': email,
-        'target': requireExistingUser ? 'USER' : 'ANY',
-      },
+      body: {'email': email, 'target': requireExistingUser ? 'USER' : 'ANY'},
     );
     final data = _decodeJsonMap(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -532,10 +534,10 @@ class CloudAuthService {
       throw const CloudAuthException('登录返回凭证不完整，请重试');
     }
     final expiresInSec = (data['expires_in'] as num?)?.toInt() ?? 7200;
-    final expiresAtMs =
-        _nowUtc().millisecondsSinceEpoch + expiresInSec * 1000;
+    final expiresAtMs = _nowUtc().millisecondsSinceEpoch + expiresInSec * 1000;
 
-    var userId = (data['sub'] as String?)?.trim() ??
+    var userId =
+        (data['sub'] as String?)?.trim() ??
         _extractSubFromJwt(accessToken) ??
         fallbackUserId ??
         '';
@@ -609,7 +611,8 @@ class CloudAuthService {
           headers: {
             HttpHeaders.contentTypeHeader: 'application/json; charset=utf-8',
             HttpHeaders.authorizationHeader: 'Bearer $bearerToken',
-            if (deviceId != null && deviceId.isNotEmpty) 'x-device-id': deviceId,
+            if (deviceId != null && deviceId.isNotEmpty)
+              'x-device-id': deviceId,
           },
           body: body == null ? null : jsonEncode(body),
         ),
@@ -657,10 +660,9 @@ class CloudAuthService {
     required String fallback,
     bool requireExistingUser = false,
   }) {
-    final rawCode =
-        (data['error'] ?? data['error_code'] ?? data['code'] ?? '')
-            .toString()
-            .toLowerCase();
+    final rawCode = (data['error'] ?? data['error_code'] ?? data['code'] ?? '')
+        .toString()
+        .toLowerCase();
     final rawDesc =
         (data['error_description'] ?? data['message'] ?? data['msg'] ?? '')
             .toString()
@@ -710,8 +712,7 @@ class CloudAuthService {
   };
 
   String _mapRestoreErrorMessage(String code) => switch (code) {
-    'account_not_bound' =>
-      '该邮箱尚未绑定有效邀请码。首次使用请返回输入邀请码激活，进入应用后再到设置里绑定邮箱',
+    'account_not_bound' => '该邮箱尚未绑定有效邀请码。首次使用请返回输入邀请码激活，进入应用后再到设置里绑定邮箱',
     'invite_disabled' => '该账号关联的邀请码已被停用，请联系开发者处理',
     _ => '未能验证该账号的恢复权限，请稍后重试',
   };

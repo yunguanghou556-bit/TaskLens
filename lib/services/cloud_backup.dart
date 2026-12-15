@@ -59,10 +59,7 @@ class CloudBackupUploadResult {
 }
 
 class RollbackPreview {
-  const RollbackPreview({
-    required this.savedAtUtcMs,
-    required this.summary,
-  });
+  const RollbackPreview({required this.savedAtUtcMs, required this.summary});
 
   final int savedAtUtcMs;
   final BackupSummary summary;
@@ -223,7 +220,8 @@ class CloudBackupService {
     }
 
     final newRev = (data['backup_revision'] as num?)?.toInt() ?? 1;
-    final updatedAt = data['updated_at'] as String? ?? _nowUtc().toIso8601String();
+    final updatedAt =
+        data['updated_at'] as String? ?? _nowUtc().toIso8601String();
     await _secretStore.write(_config.lastBackupUserKey, session.userId);
     await _secretStore.write(_config.lastBackupRevKey, newRev.toString());
     await _secretStore.delete(_config.pendingRestoreNoticeKey);
@@ -309,10 +307,7 @@ class CloudBackupService {
       summary: BackupSummary.computeSummary(payload),
     );
 
-    await _applySnapshotAndRebuildReminders(
-      payload,
-      restoreTaskSources: true,
-    );
+    await _applySnapshotAndRebuildReminders(payload, restoreTaskSources: true);
     await file.delete();
     return preview;
   }
@@ -384,10 +379,7 @@ class CloudBackupService {
       session: session,
       method: 'GET',
       path: '/v1/rdb/rest/user_backups',
-      query: {
-        'select': selectCols,
-        'limit': '1',
-      },
+      query: {'select': selectCols, 'limit': '1'},
     );
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw CloudBackupException(

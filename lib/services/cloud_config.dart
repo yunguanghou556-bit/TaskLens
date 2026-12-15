@@ -130,5 +130,6 @@ class InstallationTokenStore {
     );
   }
 
-  Future<void> clearLastVerified() => _store.delete(_config.installLastCheckKey);
+  Future<void> clearLastVerified() =>
+      _store.delete(_config.installLastCheckKey);
 }

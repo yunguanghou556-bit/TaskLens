@@ -323,10 +323,7 @@ class _InviteGateState extends State<InviteGate> {
           const CircularProgressIndicator()
         else ...[
           FilledButton(onPressed: _submit, child: const Text('激活并进入')),
-          TextButton(
-            onPressed: () => _check(),
-            child: const Text('已激活，重新验证'),
-          ),
+          TextButton(onPressed: () => _check(), child: const Text('已激活，重新验证')),
           TextButton(
             onPressed: () => setState(() {
               _emailMode = true;
@@ -343,7 +340,11 @@ class _InviteGateState extends State<InviteGate> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.mark_email_read_outlined, size: 48, color: Colors.deepPurple),
+        const Icon(
+          Icons.mark_email_read_outlined,
+          size: 48,
+          color: Colors.deepPurple,
+        ),
         const SizedBox(height: 16),
         const Text('邮箱登录恢复', style: TextStyle(fontSize: 24)),
         const SizedBox(height: 12),

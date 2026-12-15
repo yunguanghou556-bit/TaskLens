@@ -88,7 +88,8 @@ class BackupSummary {
         }
       }
     }
-    final muted = (payload['mutedTaskIds'] as List<dynamic>? ?? const []).length;
+    final muted =
+        (payload['mutedTaskIds'] as List<dynamic>? ?? const []).length;
     return BackupSummary(
       taskCount: tasks.length,
       pendingTaskCount: tasks.length - completed,
@@ -161,12 +162,13 @@ class BackupCodec {
     required List<String> mutedTaskIds,
     required int exportedAtUtcMs,
   }) {
-    final cleanMuted = mutedTaskIds
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final cleanMuted =
+        mutedTaskIds
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
 
     final payload = <String, dynamic>{
       'schemaVersion': currentBackupSchemaVersion,

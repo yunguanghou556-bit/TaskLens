@@ -98,10 +98,7 @@ class _FakeReminderGateway implements ReminderGateway {
 }
 
 void main() {
-  const config = CloudConfig(
-    env: 'test-env-1',
-    publishableKey: 'pub-key-123',
-  );
+  const config = CloudConfig(env: 'test-env-1', publishableKey: 'pub-key-123');
 
   test('纯邮箱验证码登录/注册路由与未绑码账号拦截', () async {
     final store = _MemorySecretStore();
@@ -122,7 +119,8 @@ void main() {
           case '/auth/v1/verification':
             return const CloudHttpResponse(
               statusCode: 200,
-              body: '{"verification_id":"v-1","is_user":false,"expires_in":600}',
+              body:
+                  '{"verification_id":"v-1","is_user":false,"expires_in":600}',
             );
           case '/auth/v1/verification/verify':
             expect(body['verification_code'], '123456');
@@ -316,7 +314,11 @@ void main() {
     await expectLater(
       () => backup.restoreFromCloud(),
       throwsA(
-        isA<CloudBackupException>().having((e) => e.code, 'code', 'empty_cloud'),
+        isA<CloudBackupException>().having(
+          (e) => e.code,
+          'code',
+          'empty_cloud',
+        ),
       ),
     );
     expect(await db.getAllTasks(), hasLength(1));
@@ -367,10 +369,10 @@ void main() {
     // 5. 一键撤回上次恢复 -> 找回 task-new-local
     final rolledBack = await backup.rollbackLastRestore();
     expect(rolledBack.summary.taskCount, 2);
-    expect(
-      (await db.getAllTasks()).map((t) => t.id).toSet(),
-      {'task-local', 'task-new-local'},
-    );
+    expect((await db.getAllTasks()).map((t) => t.id).toSet(), {
+      'task-local',
+      'task-new-local',
+    });
     expect(await backup.readRollbackPreview(), isNull);
   });
 }

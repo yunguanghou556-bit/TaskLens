@@ -1084,10 +1084,9 @@ class AppDatabase extends _$AppDatabase {
     bool includeTaskSources = false,
   }) async {
     return transaction(() async {
-      final taskRows =
-          await (select(tasks)
-                ..orderBy([(t) => OrderingTerm.asc(t.id)]))
-              .get();
+      final taskRows = await (select(
+        tasks,
+      )..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
       final reminderRows =
           await (select(reminders)..orderBy([
                 (r) => OrderingTerm.asc(r.taskId),
@@ -1095,15 +1094,15 @@ class AppDatabase extends _$AppDatabase {
                 (r) => OrderingTerm.asc(r.offsetMinutes),
               ]))
               .get();
-      final settingRows = await (select(appSettings)
-            ..where(
-              (s) => s.key.isIn([
-                _habitsBookKey,
-                _reminderPrefsKey,
-                _statsResetAtKey,
-              ]),
-            ))
-          .get();
+      final settingRows =
+          await (select(appSettings)..where(
+                (s) => s.key.isIn([
+                  _habitsBookKey,
+                  _reminderPrefsKey,
+                  _statsResetAtKey,
+                ]),
+              ))
+              .get();
 
       final settingsMap = {for (final row in settingRows) row.key: row.value};
 
@@ -1243,9 +1242,7 @@ class AppDatabase extends _$AppDatabase {
             deadlineOriginalText: Value(raw['deadlineOriginalText'] as String?),
             quadrant: Value(raw['quadrant'] as String?),
             isCompleted: Value(isCompleted),
-            completedAtUtcMs: Value(
-              (raw['completedAtUtcMs'] as num?)?.toInt(),
-            ),
+            completedAtUtcMs: Value((raw['completedAtUtcMs'] as num?)?.toInt()),
             scheduleRevision: Value(scheduleRevision),
             createdAtUtcMs: createdAtUtcMs,
             updatedAtUtcMs: updatedAtUtcMs,
@@ -1334,9 +1331,9 @@ class AppDatabase extends _$AppDatabase {
       }
 
       if (restoreTaskSources && data['taskSources'] is List<dynamic>) {
-        final existingAssets = (await select(sourceAssets).get())
-            .map((a) => a.id)
-            .toSet();
+        final existingAssets = (await select(
+          sourceAssets,
+        ).get()).map((a) => a.id).toSet();
         for (final raw
             in (data['taskSources'] as List<dynamic>)
                 .whereType<Map<String, dynamic>>()) {

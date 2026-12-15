@@ -97,7 +97,10 @@ void main() {
     // 篡改任务标题后必须拒绝恢复
     final tampered = Map<String, dynamic>.from(reordered);
     tampered['tasks'] = [
-      {...(pkg.payload['tasks'] as List).first as Map<String, dynamic>, 'title': '被篡改'},
+      {
+        ...(pkg.payload['tasks'] as List).first as Map<String, dynamic>,
+        'title': '被篡改',
+      },
     ];
     expect(
       () => BackupCodec.validateAndUnpack(

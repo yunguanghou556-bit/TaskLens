@@ -263,9 +263,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
           context: context,
           builder: (dialog) => AlertDialog(
             title: Text(
-              e.code == 'cross_account_confirm_required'
-                  ? '防串号确认'
-                  : '云端已有更新版本',
+              e.code == 'cross_account_confirm_required' ? '防串号确认' : '云端已有更新版本',
             ),
             content: Text(
               '${e.message}'
@@ -702,7 +700,9 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
                   runSpacing: 10,
                   children: [
                     FilledButton.icon(
-                      onPressed: (_busy || disabled) ? null : () => _backupNow(),
+                      onPressed: (_busy || disabled)
+                          ? null
+                          : () => _backupNow(),
                       icon: const Icon(Icons.cloud_upload_outlined),
                       label: const Text('立即备份到云端'),
                     ),
@@ -755,10 +755,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '备份范围与隐私说明',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
+            Text('备份范围与隐私说明', style: TextStyle(fontWeight: FontWeight.w700)),
             SizedBox(height: 6),
             Text(
               '• 会备份：任务、四象限分类、提醒配置与节点、打卡计划与全部历史记录、统计重置基线、单任务静音偏好。\n'
