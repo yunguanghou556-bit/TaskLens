@@ -19,6 +19,7 @@ class HabitReceiver : BroadcastReceiver() {
             prefs(c).edit().putStringSet("pending", keys).apply()
         }
         @Synchronized fun ack(c: Context, keys: List<String>) = write(c, pending(c) - keys.toSet())
+        @Synchronized fun clearPending(c: Context) = write(c, emptySet())
         private fun plans(c: Context): List<JSONObject> {
             val rows = JSONArray(prefs(c).getString("plans", "[]") ?: "[]")
             return List(rows.length()) { rows.getJSONObject(it) }

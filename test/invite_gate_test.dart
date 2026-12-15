@@ -2,6 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasklens/app/invite_gate.dart';
+import 'package:tasklens/services/cloud_config.dart';
+
+class _TestSecretStore implements KeyValueSecretStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
 
 void main() {
   test('邀请码忽略分隔符和大小写', () {
@@ -47,6 +65,32 @@ void main() {
     await tester.tap(find.text('激活并进入'));
     await tester.pump();
     expect(find.text('请输入完整的 24 位邀请码'), findsOneWidget);
+    expect(find.text('任务页'), findsNothing);
+  });
+
+  testWidgets('可切换到邮箱登录恢复表单并校验邮箱格式', (tester) async {
+    await tester.pumpWidget(
+      InviteGate(
+        configOverride: const CloudConfig(
+          env: 'test-env',
+          publishableKey: 'test-key',
+        ),
+        secretStoreOverride: _TestSecretStore(),
+        child: const Text('任务页'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('已有账号，邮箱登录恢复'), findsOneWidget);
+    await tester.tap(find.text('已有账号，邮箱登录恢复'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('邮箱登录恢复'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'invalid-email');
+    await tester.tap(find.text('发送验证码'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('请输入有效的邮箱地址'), findsOneWidget);
     expect(find.text('任务页'), findsNothing);
   });
 }

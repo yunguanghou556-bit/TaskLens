@@ -1,31 +1,57 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tasklens/services/cloud_auth.dart';
+import 'package:tasklens/services/cloud_config.dart';
 
 String normalizeInvite(String input) =>
     input.toUpperCase().replaceAll(RegExp(r'[-\s]'), '');
 
 class InviteGate extends StatefulWidget {
-  const InviteGate({required this.child, super.key});
+  const InviteGate({
+    required this.child,
+    this.configOverride,
+    this.secretStoreOverride,
+    this.authServiceOverride,
+    super.key,
+  });
+
   final Widget child;
+  final CloudConfig? configOverride;
+  final KeyValueSecretStore? secretStoreOverride;
+  final CloudAuthService? authServiceOverride;
 
   @override
   State<InviteGate> createState() => _InviteGateState();
 }
 
 class _InviteGateState extends State<InviteGate> {
-  static const _storage = FlutterSecureStorage();
-  static const _key = String.fromEnvironment('TASKLENS_PUBLISHABLE_KEY');
-  static const _env = String.fromEnvironment('TASKLENS_ENV');
-  static const _id = 'tasklens.invite.$_env';
   final _input = TextEditingController();
+  final _emailController = TextEditingController();
+  final _otpController = TextEditingController();
+
+  late final CloudConfig _config =
+      widget.configOverride ?? CloudConfig.fromEnvironment();
+  late final KeyValueSecretStore _secretStore =
+      widget.secretStoreOverride ?? const FlutterSecureKeyValueStore();
+  late final InstallationTokenStore _tokenStore = InstallationTokenStore(
+    _secretStore,
+    _config,
+  );
+  late final CloudAuthService _authService =
+      widget.authServiceOverride ??
+      CloudAuthService(config: _config, secretStore: _secretStore);
+
   bool _busy = true;
   bool _allowed = false;
+  bool _emailMode = false;
   String _message = '';
+  EmailOtpChallenge? _challenge;
+  int _cooldownSeconds = 0;
+  Timer? _cooldownTimer;
 
   @override
   void initState() {
@@ -35,22 +61,42 @@ class _InviteGateState extends State<InviteGate> {
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     _input.dispose();
+    _emailController.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  void _startCooldown([int seconds = 60]) {
+    _cooldownTimer?.cancel();
+    setState(() => _cooldownSeconds = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_cooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _cooldownSeconds = 0);
+      } else {
+        setState(() => _cooldownSeconds--);
+      }
+    });
   }
 
   Future<bool> _request(String token, String? code) async {
     final client = HttpClient();
     try {
       final request = await client.postUrl(
-        Uri.https(
-          '$_env.api.tcloudbasegateway.com',
-          '/v1/rdb/rest/rpc/tasklens_activate',
-        ),
+        _config.gatewayUri('/v1/rdb/rest/rpc/tasklens_activate'),
       );
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer ${_config.publishableKey}',
+      );
       request.write(jsonEncode({'invite': code, 'installation': token}));
       final response = await request.close();
       if (response.statusCode != 200) throw const HttpException('激活服务不可用');
@@ -66,24 +112,17 @@ class _InviteGateState extends State<InviteGate> {
       _message = '';
     });
     try {
-      if (_key.isEmpty || !RegExp(r'^[a-z0-9-]+$').hasMatch(_env)) {
+      if (!_config.isConfigured) {
         _message = '此安装包缺少激活配置，请联系开发者';
         return;
       }
-      var token = await _storage.read(key: _id);
+      var token = await _tokenStore.readToken();
       if (token == null) {
         if (code == null) return;
-        final random = Random.secure();
-        token = List.generate(
-          32,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
-        await _storage.write(key: _id, value: token);
+        token = await _tokenStore.getOrCreateToken();
       }
-      final last = await _storage.read(key: '$_id.last');
-      final age = last == null
-          ? null
-          : DateTime.now().difference(DateTime.parse(last));
+      final last = await _tokenStore.readLastVerifiedAtUtc();
+      final age = last == null ? null : DateTime.now().toUtc().difference(last);
       if (code == null &&
           age != null &&
           !age.isNegative &&
@@ -106,18 +145,74 @@ class _InviteGateState extends State<InviteGate> {
         return;
       }
       if (ok) {
-        await _storage.write(
-          key: '$_id.last',
-          value: DateTime.now().toUtc().toIso8601String(),
-        );
+        await _tokenStore.markVerifiedNow();
         _allowed = true;
         _input.clear();
       } else {
-        await _storage.delete(key: '$_id.last');
+        await _tokenStore.clearLastVerified();
         _message = '邀请码无效、已停用或已在其他设备使用';
       }
     } catch (_) {
       _message = '无法完成激活，请稍后重试';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendRecoveryOtp() async {
+    if (_busy || _cooldownSeconds > 0) return;
+    if (!_config.isConfigured) {
+      setState(() => _message = '此安装包缺少激活配置，请联系开发者');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = '';
+    });
+    try {
+      final challenge = await _authService.sendEmailOtp(
+        _emailController.text,
+        requireExistingUser: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _challenge = challenge;
+        _message = '验证码已发送至 ${challenge.email}，10 分钟内有效';
+      });
+      _startCooldown();
+    } on CloudAuthException catch (e) {
+      if (mounted) setState(() => _message = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _message = '发送验证码失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitEmailRecovery() async {
+    final challenge = _challenge;
+    if (_busy || challenge == null) return;
+    setState(() {
+      _busy = true;
+      _message = '';
+    });
+    try {
+      await _authService.verifyEmailOtpAndAuthenticate(
+        challenge,
+        _otpController.text,
+      );
+      final label = Platform.isAndroid ? 'Android' : Platform.operatingSystem;
+      await _authService.restoreDeviceAccess(deviceLabel: label);
+      await _secretStore.write(_config.pendingRestoreNoticeKey, '1');
+      if (!mounted) return;
+      setState(() {
+        _allowed = true;
+        _otpController.clear();
+      });
+    } on CloudAuthException catch (e) {
+      if (mounted) setState(() => _message = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _message = '登录恢复失败，请稍后重试');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,65 +267,152 @@ class _InviteGateState extends State<InviteGate> {
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.lock_outline,
-                    size: 48,
-                    color: Colors.deepPurple,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text('激活 TaskLens', style: TextStyle(fontSize: 24)),
-                  const SizedBox(height: 12),
-                  const Text('首次使用请联网，输入开发者发给你的邀请码。'),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: _input,
-                    enabled: !_busy,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onSubmitted: (_) => _submit(),
-                    decoration: const InputDecoration(
-                      labelText: '邀请码',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    children: [
-                      TextButton.icon(
-                        onPressed: _busy ? null : _paste,
-                        icon: const Icon(Icons.content_paste),
-                        label: const Text('粘贴邀请码'),
-                      ),
-                      TextButton.icon(
-                        onPressed: _busy ? null : _copy,
-                        icon: const Icon(Icons.copy),
-                        label: const Text('复制邀请码'),
-                      ),
-                    ],
-                  ),
-                  if (_message.isNotEmpty) Text(_message),
-                  if (_busy)
-                    const CircularProgressIndicator()
-                  else ...[
-                    FilledButton(
-                      onPressed: _submit,
-                      child: const Text('激活并进入'),
-                    ),
-                    TextButton(
-                      onPressed: () => _check(),
-                      child: const Text('已激活，重新验证'),
-                    ),
-                  ],
-                ],
-              ),
+              child: _emailMode
+                  ? _buildEmailRecoveryForm()
+                  : _buildInviteForm(),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildInviteForm() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.lock_outline, size: 48, color: Colors.deepPurple),
+        const SizedBox(height: 16),
+        const Text('激活 TaskLens', style: TextStyle(fontSize: 24)),
+        const SizedBox(height: 12),
+        const Text('首次使用请联网，输入开发者发给你的邀请码。'),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _input,
+          enabled: !_busy,
+          autocorrect: false,
+          enableSuggestions: false,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: '邀请码',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          children: [
+            TextButton.icon(
+              onPressed: _busy ? null : _paste,
+              icon: const Icon(Icons.content_paste),
+              label: const Text('粘贴邀请码'),
+            ),
+            TextButton.icon(
+              onPressed: _busy ? null : _copy,
+              icon: const Icon(Icons.copy),
+              label: const Text('复制邀请码'),
+            ),
+          ],
+        ),
+        if (_message.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(_message, textAlign: TextAlign.center),
+        ],
+        const SizedBox(height: 12),
+        if (_busy)
+          const CircularProgressIndicator()
+        else ...[
+          FilledButton(onPressed: _submit, child: const Text('激活并进入')),
+          TextButton(
+            onPressed: () => _check(),
+            child: const Text('已激活，重新验证'),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _emailMode = true;
+              _message = '';
+            }),
+            child: const Text('已有账号，邮箱登录恢复'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildEmailRecoveryForm() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.mark_email_read_outlined, size: 48, color: Colors.deepPurple),
+        const SizedBox(height: 16),
+        const Text('邮箱登录恢复', style: TextStyle(fontSize: 24)),
+        const SizedBox(height: 12),
+        const Text(
+          '仅限已激活并绑定过邮箱的账号恢复使用；首次使用请返回输入邀请码。',
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _emailController,
+          enabled: !_busy,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: '已绑定邮箱',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _otpController,
+                enabled: !_busy && _challenge != null,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 8,
+                decoration: const InputDecoration(
+                  labelText: '邮箱验证码',
+                  counterText: '',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton(
+              onPressed: (_busy || _cooldownSeconds > 0)
+                  ? null
+                  : _sendRecoveryOtp,
+              child: Text(
+                _cooldownSeconds > 0
+                    ? '${_cooldownSeconds}s'
+                    : (_challenge == null ? '发送验证码' : '重发'),
+              ),
+            ),
+          ],
+        ),
+        if (_message.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(_message, textAlign: TextAlign.center),
+        ],
+        const SizedBox(height: 14),
+        if (_busy)
+          const CircularProgressIndicator()
+        else ...[
+          FilledButton(
+            onPressed: _challenge == null ? null : _submitEmailRecovery,
+            child: const Text('登录并恢复授权'),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _emailMode = false;
+              _message = '';
+            }),
+            child: const Text('返回邀请码激活'),
+          ),
+        ],
+      ],
     );
   }
 }

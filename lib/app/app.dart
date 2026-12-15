@@ -10,6 +10,7 @@ import 'package:tasklens/app/router.dart';
 import 'package:tasklens/app/theme.dart';
 import 'package:tasklens/domain/repositories/reminder_gateway.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
+import 'package:tasklens/services/cloud_providers.dart';
 
 class TaskLensApp extends ConsumerStatefulWidget {
   const TaskLensApp({super.key});
@@ -50,7 +51,12 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
           unawaited(_applyMutes());
           unawaited(_receive());
           unawaited(refreshPlans());
+          unawaited(_checkPendingRestoreNotice());
         }
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_checkPendingRestoreNotice());
       });
     }
     _gateway = ref.read(reminderGatewayProvider);
@@ -95,6 +101,21 @@ class _TaskLensAppState extends ConsumerState<TaskLensApp> {
       unawaited(
         ref.read(routerProvider).push<void>('/shared-text', extra: text),
       );
+    }
+  }
+
+  Future<void> _checkPendingRestoreNotice() async {
+    try {
+      final config = ref.read(cloudConfigProvider);
+      if (!config.isConfigured) return;
+      final store = ref.read(keyValueSecretStoreProvider);
+      final flag = await store.read(config.pendingRestoreNoticeKey);
+      if (flag != '1' || !mounted) return;
+      await store.delete(config.pendingRestoreNoticeKey);
+      if (!mounted) return;
+      unawaited(ref.read(routerProvider).push<void>('/settings/account'));
+    } catch (_) {
+      // 安全存储不可用时不阻断启动。
     }
   }
 

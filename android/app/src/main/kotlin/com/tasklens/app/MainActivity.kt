@@ -177,6 +177,10 @@ class MainActivity : FlutterActivity() {
                         HabitReceiver.ack(this,(call.arguments as List<*>).filterIsInstance<String>())
                         result.success(null)
                     }
+                    "habitClearPending" -> {
+                        HabitReceiver.clearPending(this)
+                        result.success(null)
+                    }
                     "habitCsv" -> {
                         if (exportResult != null) {
                             result.error("busy","正在导出",null)

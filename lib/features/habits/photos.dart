@@ -162,10 +162,29 @@ class _DayPhotosState extends ConsumerState<DayPhotos> {
                                   height: 96,
                                   fit: BoxFit.cover,
                                   cacheWidth: 256,
-                                  errorBuilder: (_, e, s) => const SizedBox(
+                                  errorBuilder: (_, e, s) => Container(
                                     width: 96,
                                     height: 96,
-                                    child: Icon(Icons.broken_image_outlined),
+                                    color: Theme.of(
+                                      ctx,
+                                    ).colorScheme.surfaceContainerHighest,
+                                    padding: const EdgeInsets.all(6),
+                                    child: const Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.photo_outlined,
+                                          size: 22,
+                                        ),
+                                        SizedBox(height: 4),
+                                        Text(
+                                          '仅存原设备',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(fontSize: 11),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -233,7 +252,14 @@ class _ViewerState extends State<_Viewer> {
           widget.files[i],
           fit: BoxFit.contain,
           errorBuilder: (_, e, s) => const Center(
-            child: Text('照片无法打开', style: TextStyle(color: Colors.white)),
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                '此照片未同步到云端，仅保存在原设备本机',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
           ),
         ),
       ),

@@ -26,6 +26,13 @@ class SettingsPage extends ConsumerWidget {
               child: Column(
                 children: [
                   _SettingsTile(
+                    icon: Icons.cloud_sync_outlined,
+                    title: '账号与云备份',
+                    subtitle: '绑定邮箱、云端备份与换机恢复（免费，不含图片）',
+                    onTap: () => context.push('/settings/account'),
+                  ),
+                  const Divider(height: 1),
+                  _SettingsTile(
                     icon: Icons.notifications_active_outlined,
                     title: '提醒设置',
                     subtitle: '提醒节点、声音与震动',
@@ -247,7 +254,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 1.0 · 任务保存在本机',
+                'TaskLens 1.0 · 本地优先，可选云备份',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
