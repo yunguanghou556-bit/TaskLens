@@ -54,3 +54,7 @@ android/key.properties
 # Environment / Secrets
 .env
 .env.*
+
+# Private invite batches
+**/codes.txt
+**/import.sql
