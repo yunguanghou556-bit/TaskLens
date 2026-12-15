@@ -6,16 +6,13 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      invite_required:
-        description: '启用 TaskLens 一次性邀请码激活'
-        type: boolean
-        default: false
 
 jobs:
   build-and-verify:
     name: Analyze, Test, Release APK & 16KB Audit
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -110,12 +107,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ "${{ inputs.invite_required }}" = "true" ]; then
-            flutter build apk --release --dart-define-from-file=cloud/invite-build.json
-          else
-            flutter build apk --release
-          fi
+        run: flutter build apk --release --dart-define-from-file=cloud/invite-build.json
 
       - name: Cleanup temporary keystore
         if: always()
@@ -134,14 +126,18 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Release APK Artifact
-        if: steps.check_apk.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Check signed APK and transfer only to a matching private draft
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/habits-020' && github.event.repository.private && steps.keystore.outputs.has_signing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          sha256sum "$APK"
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft == true and .tag_name == \"test-023-$GITHUB_RUN_ID\") | .id")
+          if [[ "$draft" =~ ^[0-9]+$ ]]; then
+            gh api -X POST -H "Content-Type: application/vnd.android.package-archive" --input "$APK" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$draft/assets?name=app-release.apk" --jq .digest
+          fi
 
       - name: Collect Manifest Merger Release Report
         if: always()
@@ -198,15 +194,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Debug APK Artifact
-        if: steps.check_debug_apk.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Verify no bundled OCR remains in debug or release
         if: steps.check_debug_apk.outputs.exists == 'true' && steps.check_apk.outputs.exists == 'true'
         run: |
@@ -215,21 +202,6 @@ jobs:
             --debug-apk "build/app/outputs/flutter-apk/app-debug.apk" \
             --release-apk "build/app/outputs/flutter-apk/app-release.apk" \
             --report "reports/ocr-removal-report.txt"
-
-      - name: Upload Audit Reports & Lockfile
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-audit-reports
-          if-no-files-found: ignore
-          path: |
-            reports/16kb-alignment-report.txt
-            reports/merged-manifest-audit.txt
-            reports/manifest-merger-release-report.txt
-            reports/mlkit-dependencies.txt
-            reports/ocr-removal-report.txt
-            pubspec.lock
-          retention-days: 30
 
       - name: Check Dart formatting
         run: |
