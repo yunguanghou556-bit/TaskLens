@@ -152,12 +152,11 @@ class CloudAuthService {
   CloudAuthService({
     required CloudConfig config,
     required KeyValueSecretStore secretStore,
-    DartIoCloudTransport transport = const DartIoCloudTransport(),
+    this._transport = const DartIoCloudTransport(),
     DateTime Function()? nowUtc,
   }) : _config = config,
        _secretStore = secretStore,
        _tokenStore = InstallationTokenStore(secretStore, config),
-       _transport = transport,
        _nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
 
   final CloudConfig _config;

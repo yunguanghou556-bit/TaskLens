@@ -11,6 +11,8 @@ jobs:
   build-and-verify:
     name: Analyze, Test, Release APK & 16KB Audit
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -86,6 +88,15 @@ jobs:
       - name: Run Unit & Widget Tests
         run: flutter test --reporter expanded
 
+      - name: Check Dart formatting
+        run: |
+          if ! dart format --output=none --set-exit-if-changed lib test; then
+            echo "::error::Dart formatting check failed. Exact diff below:"
+            dart format lib test > /dev/null
+            git diff lib test
+            exit 1
+          fi
+
       - name: Prepare Release Keystore (if configured in Secrets)
         id: keystore
         env:
@@ -124,14 +135,26 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Release APK Artifact
-        if: steps.check_apk.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Verify signed APK and attach to private draft release
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/habits-020' && github.event.repository.private && steps.keystore.outputs.has_signing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          sha256sum "$APK"
+          draft_id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="draft-ci-$GITHUB_RUN_ID" \
+            -f name="Private CI Test APK #$GITHUB_RUN_NUMBER" \
+            -f body="Internal signed test build from codex/habits-020 ($GITHUB_SHA). Not published." \
+            -F draft=true \
+            -F prerelease=true \
+            --jq .id)
+          gh api -X POST \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --input "$APK" \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$draft_id/assets?name=TaskLens-1.0.1-test.apk" \
+            --jq .browser_download_url
 
       - name: Collect Manifest Merger Release Report
         if: always()
@@ -188,15 +211,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Debug APK Artifact
-        if: steps.check_debug_apk.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Verify no bundled OCR remains in debug or release
         if: steps.check_debug_apk.outputs.exists == 'true' && steps.check_apk.outputs.exists == 'true'
         run: |
@@ -205,27 +219,3 @@ jobs:
             --debug-apk "build/app/outputs/flutter-apk/app-debug.apk" \
             --release-apk "build/app/outputs/flutter-apk/app-release.apk" \
             --report "reports/ocr-removal-report.txt"
-
-      - name: Upload Audit Reports & Lockfile
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tasklens-m0-audit-reports
-          if-no-files-found: ignore
-          path: |
-            reports/16kb-alignment-report.txt
-            reports/merged-manifest-audit.txt
-            reports/manifest-merger-release-report.txt
-            reports/mlkit-dependencies.txt
-            reports/ocr-removal-report.txt
-            pubspec.lock
-          retention-days: 30
-
-      - name: Check Dart formatting
-        run: |
-          if ! dart format --output=none --set-exit-if-changed lib test; then
-            echo "::error::Dart formatting check failed. Exact diff below:"
-            dart format lib test > /dev/null
-            git diff lib test
-            exit 1
-          fi
