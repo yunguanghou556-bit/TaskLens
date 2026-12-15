@@ -15,7 +15,7 @@
   "githubApkUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.2.0/TaskLens-v1.2.0.apk",
   "githubReleaseUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.2.0",
   "highlights": [
-    "检查更新全面接入国内免 VPN 官网源，彻底告别 GitHub API 60 次/小时限流",
+    "优化检查更新通道，解决此前更新网页打不开与请求受限的问题",
     "发现新版后自动跳转专属官网下载页，支持后续无缝切换国内网盘直连",
     "保留 1.1 全部邮箱验证码登录、多设备授权恢复与本地回滚能力"
   ]
