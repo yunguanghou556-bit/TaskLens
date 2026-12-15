@@ -45,10 +45,7 @@ void main() {
     expect(info.downloadPageUrl, 'https://example.com/download#latest');
     expect(info.highlights, ['免 VPN 更新检测', '官网界面升级']);
 
-    expect(
-      UpdateCheck.parseOfficialManifest('1.2', {'tag': 'v1.2.0'}),
-      isNull,
-    );
+    expect(UpdateCheck.parseOfficialManifest('1.2', {'tag': 'v1.2.0'}), isNull);
 
     expect(
       UpdateCheck.sanitizeHttpsUrl('http://insecure.example.com'),

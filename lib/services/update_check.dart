@@ -40,10 +40,15 @@ class UpdateCheck {
     return false;
   }
 
-  static String sanitizeHttpsUrl(String? raw, {String fallback = officialSite}) {
+  static String sanitizeHttpsUrl(
+    String? raw, {
+    String fallback = officialSite,
+  }) {
     final trimmed = raw?.trim() ?? '';
     final uri = Uri.tryParse(trimmed);
-    if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty) {
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.isEmpty) {
       return fallback;
     }
     return uri.toString();
@@ -163,7 +168,10 @@ class UpdateCheck {
           .transform(utf8.decoder)
           .join()
           .timeout(const Duration(seconds: 12));
-      final tag = parseRelease(current, jsonDecode(raw) as Map<String, dynamic>);
+      final tag = parseRelease(
+        current,
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
       if (tag == null) return null;
       return UpdateInfo(tag: tag, downloadPageUrl: officialSite);
     } finally {
