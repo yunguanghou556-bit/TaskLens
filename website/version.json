@@ -1,22 +1,22 @@
 {
-  "version": "1.2",
-  "tag": "v1.2.0",
-  "versionCode": 13,
+  "version": "1.3",
+  "tag": "v1.3.0",
+  "versionCode": 14,
   "releaseDate": "2026-12-15",
-  "apkName": "TaskLens-v1.2.0.apk",
+  "apkName": "TaskLens-v1.3.0.apk",
   "apkSize": "65.3 MB",
   "packageName": "com.tasklens.mobile",
   "minAndroid": "Android 6.0+ (API 23)",
-  "sha256": "6edd3d7f81621e8e1ec770fb58f5164094ebe2636104402cecda11a49823fe4f",
+  "sha256": "9e9b7747496b176fa5c489b9b9be9446a23000023b917ff112da4fd7f1fa170a",
   "downloadPageUrl": "https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/#download",
-  "cnDownloadUrl": "https://wwbke.lanzouq.com/iUzhi4jsf1ve",
+  "cnDownloadUrl": "https://wwbke.lanzouq.com/idJXa4jsrstg",
   "cnDownloadLabel": "国内高速直连下载（蓝奏云）",
-  "cnAccessCode": "d5ct",
-  "githubApkUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.2.0/TaskLens-v1.2.0.apk",
-  "githubReleaseUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.2.0",
+  "cnAccessCode": "72rd",
+  "githubApkUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.3.0/TaskLens-v1.3.0.apk",
+  "githubReleaseUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.3.0",
   "highlights": [
-    "优化检查更新通道，解决此前更新网页打不开与请求受限的问题",
-    "发现新版后自动跳转专属官网下载页，支持后续无缝切换国内网盘直连",
-    "保留 1.1 全部邮箱验证码登录、多设备授权恢复与本地回滚能力"
+    "新增打卡正向计时与番茄钟到达今日目标时自动闹钟通知提醒，锁屏息屏也能准点响铃振动",
+    "计时卡片新增达标进度提示，点击「暂停并保存」自动撤回通知并取消未触发闹钟",
+    "延续 1.2 官网直连检查更新通道与免费邮箱多设备云备份能力，支持旧版直接覆盖升级"
   ]
 }
