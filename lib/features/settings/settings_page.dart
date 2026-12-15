@@ -110,7 +110,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：1.0',
+                  '版本：1.1',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -254,7 +254,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 1.0 · 本地优先，可选云备份',
+                'TaskLens 1.1 · 本地优先，可选云备份',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

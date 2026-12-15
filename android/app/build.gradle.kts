@@ -56,7 +56,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = flutter.versionCode
-        versionName = if (flutter.versionName == "1.0.0") "1.0" else flutter.versionName
+        versionName = if (flutter.versionName.endsWith(".0")) flutter.versionName.removeSuffix(".0") else flutter.versionName
         multiDexEnabled = true
     }
 
