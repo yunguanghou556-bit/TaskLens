@@ -110,7 +110,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：1.1',
+                  '版本：1.2',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -185,18 +185,23 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
       status = null;
     });
     try {
-      final tag = await UpdateCheck.check();
+      final info = await UpdateCheck.checkDetailed();
       if (!mounted) return;
-      if (tag == null) {
+      if (info == null) {
         status = '暂无更新的正式版本';
         return;
       }
-      status = '发现新版 $tag';
+      status = '发现新版 ${info.tag}';
+      final highlightsText = info.highlights.isEmpty
+          ? ''
+          : '\n\n本次更新：\n${info.highlights.map((h) => '• $h').join('\n')}';
       final go = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: Text('发现新版 $tag'),
-          content: const Text('前往 TaskLens 发布页查看更新说明，下载新版 APK 即可覆盖安装。请保留原应用。'),
+          title: Text('发现新版 ${info.tag}'),
+          content: Text(
+            '前往 TaskLens 官网下载页获取新版 APK 即可覆盖安装，请保留原应用。$highlightsText',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
@@ -204,12 +209,12 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('查看更新'),
+              child: const Text('前往官网下载'),
             ),
           ],
         ),
       );
-      if (go == true && mounted) await UpdateCheck.open();
+      if (go == true && mounted) await UpdateCheck.open(info.downloadPageUrl);
     } on FormatException catch (e) {
       status = e.message;
     } catch (_) {
@@ -254,7 +259,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 1.1 · 本地优先，可选云备份',
+                'TaskLens 1.2 · 本地优先，可选云备份',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

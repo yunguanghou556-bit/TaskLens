@@ -208,8 +208,15 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "openUpdates" -> runCatching {
-                        val url = android.net.Uri.parse("https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/latest")
-                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                        val defaultUrl = "https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/#download"
+                        val rawUrl = (call.arguments as? String)?.trim().orEmpty()
+                        val parsed = android.net.Uri.parse(rawUrl)
+                        val safeUrl = if (parsed.scheme.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()) {
+                            parsed
+                        } else {
+                            android.net.Uri.parse(defaultUrl)
+                        }
+                        startActivity(Intent(Intent.ACTION_VIEW, safeUrl))
                         result.success(null)
                     }.onFailure { result.error("browser", "无法打开浏览器", null) }
                     "versionName" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)

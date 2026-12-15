@@ -1,22 +1,22 @@
 {
-  "version": "1.1",
-  "tag": "v1.1.0",
-  "versionCode": 12,
+  "version": "1.2",
+  "tag": "v1.2.0",
+  "versionCode": 13,
   "releaseDate": "2026-12-15",
-  "apkName": "TaskLens-v1.1.0.apk",
-  "apkSize": "65.3 MB",
+  "apkName": "TaskLens-v1.2.0.apk",
+  "apkSize": "构建生成中",
   "packageName": "com.tasklens.mobile",
   "minAndroid": "Android 6.0+ (API 23)",
-  "sha256": "ed65f46415099959d0cf143a584a74e586700afee64e6dd0d0412154f6be8eb2",
+  "sha256": "",
+  "downloadPageUrl": "https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/#download",
   "cnDownloadUrl": "",
   "cnDownloadLabel": "国内直连下载（待配置网盘直链）",
   "cnAccessCode": "",
-  "githubApkUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.1.0/TaskLens-v1.1.0.apk",
-  "githubReleaseUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.1.0",
+  "githubApkUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.2.0/TaskLens-v1.2.0.apk",
+  "githubReleaseUrl": "https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.2.0",
   "highlights": [
-    "新增「账号与云备份」：免费邮箱验证码绑定与结构化云端备份",
-    "支持多设备授权恢复：门禁页新增「已有账号，邮箱登录恢复」，仅已绑定有效邀请码的账号可登录找回",
-    "完整恢复任务、四象限、提醒配置、打卡计划与全部历史记录，恢复前支持摘要预览与一键本地回滚",
-    "任务截图、打卡照片、DeepSeek 密钥与登录凭据仅留本机，严禁上传云端"
+    "检查更新全面接入国内免 VPN 官网源，彻底告别 GitHub API 60 次/小时限流",
+    "发现新版后自动跳转专属官网下载页，支持后续无缝切换国内网盘直连",
+    "保留 1.1 全部邮箱验证码登录、多设备授权恢复与本地回滚能力"
   ]
 }
