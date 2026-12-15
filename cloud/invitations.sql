@@ -1,7 +1,7 @@
 begin;
-create schema tasklens_private;
+create schema if not exists tasklens_private;
 revoke all on schema tasklens_private from public, anon, authenticated;
-create table tasklens_private.invites (
+create table if not exists tasklens_private.invites (
   code_hash text primary key check (code_hash ~ '^[0-9a-f]{64}$'),
   installation_hash text unique,
   activated_at timestamptz,
@@ -9,7 +9,7 @@ create table tasklens_private.invites (
   disabled boolean not null default false
 );
 revoke all on tasklens_private.invites from public, anon, authenticated;
-create function public.tasklens_activate(invite text, installation text)
+create or replace function public.tasklens_activate(invite text, installation text)
 returns boolean language plpgsql security definer set search_path = pg_catalog as $$
 declare
   token text;

@@ -1,6 +1,6 @@
 # TaskLens 邀请版
 
-当前环境已经初始化。首次部署到新环境时，管理员在 CloudBase PostgreSQL 的空白 SQL 编辑页执行 cloud/invitations.sql，再在另一空白页执行 cloud/test_invitations.sql。测试在异常处理块内自动回滚模拟数据。不要重复执行初始化脚本。
+当前环境已经初始化。首次部署到新环境时，管理员在 CloudBase PostgreSQL 的空白 SQL 编辑页执行 cloud/invitations.sql，再在另一空白页执行 cloud/test_invitations.sql。测试在异常处理块内自动回滚模拟数据。同版本初始化脚本可以重复执行，保留原有表和激活状态。请在新建的空白查询中粘贴完整脚本，尤其保留最后的 commit。日常增加邀请码只执行新批次的 import.sql。
 
 ## 发码
 
@@ -21,7 +21,7 @@ update tasklens_private.invites set disabled = true where code_hash = '替换为
 
 ## 打包
 
-手动运行 TaskLens Android CI 时勾选启用一次性邀请码，或执行 `flutter build apk --release --dart-define-from-file=cloud/invite-build.json`。仅分发开启验证的签名包。常规构建、调试版与既有安装包不受限制。配置文件仅使用客户端 Publishable Key，禁止替换为服务端密钥。
+手动运行 TaskLens Android CI，或执行 `flutter build apk --release --dart-define-from-file=cloud/invite-build.json`。所有新构建强制经过激活页，缺少配置时禁止进入。旧版无法远程停用，覆盖安装邀请版后首次进入需激活。配置文件仅使用客户端 Publishable Key，禁止替换为服务端密钥。
 
 首次启动需联网。每次安装生成随机凭据并写入安全存储，云端只在表内保存邀请码和凭据的哈希及激活时间等状态。未绑定个人身份。覆盖更新应保留凭据，清除应用数据或重新安装要领新码。每次冷启动检查缓存，距上次验证满一天时联网检查，网络出错最多宽限至上次验证后七天。停用不会立即中断已运行的应用。时间判断依赖设备时钟。纯本地功能不能防止修改过的客户端绕开入口。
 

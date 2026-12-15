@@ -43,9 +43,7 @@ Future<void> main() async {
         appDatabaseProvider.overrideWithValue(database),
         initialDeepLinkTaskIdProvider.overrideWithValue(initialTaskId),
       ],
-      child: const bool.fromEnvironment('TASKLENS_INVITE_REQUIRED')
-          ? const InviteGate(child: TaskLensApp())
-          : const TaskLensApp(),
+      child: const InviteGate(child: TaskLensApp()),
     ),
   );
 }
