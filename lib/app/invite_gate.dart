@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 String normalizeInvite(String input) =>
@@ -122,6 +123,36 @@ class _InviteGateState extends State<InviteGate> {
     }
   }
 
+  Future<void> _paste() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      if (!mounted || _busy) return;
+      final code = normalizeInvite(data?.text ?? '');
+      if (!RegExp(r'^[A-Z2-7]{24}$').hasMatch(code)) {
+        setState(() => _message = '请先复制一条完整的邀请码');
+        return;
+      }
+      _input.text = code;
+      setState(() => _message = '');
+    } on PlatformException {
+      if (mounted) setState(() => _message = '无法读取剪贴板，请长按输入框粘贴');
+    }
+  }
+
+  Future<void> _copy() async {
+    final text = _input.text.trim();
+    if (text.isEmpty) {
+      setState(() => _message = '请先输入邀请码');
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted && !_busy) setState(() => _message = '邀请码已复制');
+    } on PlatformException {
+      if (mounted) setState(() => _message = '复制失败，请长按输入框复制');
+    }
+  }
+
   void _submit() {
     final code = normalizeInvite(_input.text);
     if (!RegExp(r'^[A-Z2-7]{24}$').hasMatch(code)) {
@@ -166,6 +197,21 @@ class _InviteGateState extends State<InviteGate> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _busy ? null : _paste,
+                        icon: const Icon(Icons.content_paste),
+                        label: const Text('粘贴邀请码'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _copy,
+                        icon: const Icon(Icons.copy),
+                        label: const Text('复制邀请码'),
+                      ),
+                    ],
+                  ),
                   if (_message.isNotEmpty) Text(_message),
                   if (_busy)
                     const CircularProgressIndicator()

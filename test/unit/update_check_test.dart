@@ -7,6 +7,9 @@ void main() {
     expect(UpdateCheck.isNewer('0.1.3', 'v1.0.0'), isTrue);
     expect(UpdateCheck.isNewer('1.0.0', 'v0.9.9'), isFalse);
     expect(UpdateCheck.isNewer('1.0.0', '1.0.0'), isFalse);
+    expect(UpdateCheck.isNewer('1.0', 'v1.0.0'), isFalse);
+    expect(UpdateCheck.isNewer('1.0', 'v1.0.1'), isTrue);
+    expect(UpdateCheck.isNewer('0.2.3', 'v1.0'), isTrue);
     expect(
       () => UpdateCheck.isNewer('0.1.3', 'v1.0.0-beta'),
       throwsFormatException,

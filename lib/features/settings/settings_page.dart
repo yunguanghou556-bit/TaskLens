@@ -103,7 +103,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：0.2.3 测试版（9）',
+                  '版本：1.0',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -247,7 +247,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 0.2.3 测试版（9） · 任务保存在本机',
+                'TaskLens 1.0 · 任务保存在本机',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

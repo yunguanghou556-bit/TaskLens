@@ -8,9 +8,9 @@ class UpdateCheck {
   static const _channel = MethodChannel('tasklens/share');
 
   static List<int> _parts(String version) {
-    final match = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$').firstMatch(version);
+    final match = RegExp(r'^v?(\d+)\.(\d+)(?:\.(\d+))?$').firstMatch(version);
     if (match == null) throw const FormatException('暂时无法识别版本号');
-    return [for (var i = 1; i <= 3; i++) int.parse(match[i]!)];
+    return [for (var i = 1; i <= 3; i++) int.parse(match[i] ?? '0')];
   }
 
   static bool isNewer(String current, String candidate) {

@@ -142,9 +142,7 @@ class _VisionSettingsState extends State<VisionSettings> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text(
-                '各服务分别保存，识别时只使用最后保存的服务。密钥存入设备安全存储。每次识别前需确认发送当前图片和本地时间，服务商可能收费。分享给手机 AI 无需密钥。',
-              ),
+              const Text('分享给手机 AI 无需密钥。'),
               const SizedBox(height: 16),
               FilledButton(onPressed: () => _save(), child: const Text('保存配置')),
               TextButton(
