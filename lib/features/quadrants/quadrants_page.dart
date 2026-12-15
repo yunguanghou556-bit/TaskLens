@@ -1,3 +1,4 @@
+import 'package:tasklens/features/tasks/task_menu.dart';
 import 'package:tasklens/features/m0_spike/m0_providers.dart';
 import 'package:tasklens/data/database/app_database.dart';
 import 'package:flutter/material.dart';
@@ -43,7 +44,7 @@ class QuadrantsPage extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 Text(
-                  '长按未分类任务拖入象限，点击象限查看待办。',
+                  '长按任务后拖入象限，原地松手可编辑或删除。',
                   style: TextStyle(
                     fontSize: 13,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -80,6 +81,8 @@ class QuadrantsPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 18),
                 DragTarget<String>(
+                  onWillAcceptWithDetails: (details) =>
+                      !unclassified.any((row) => row.id == details.data),
                   onAcceptWithDetails: (details) => ref
                       .read(taskActionsProvider)
                       .updateQuadrant(details.data, null),
@@ -125,6 +128,8 @@ class QuadrantsPage extends ConsumerWidget {
                           else
                             ...unclassified.map(
                               (task) => _DraggableTaskMiniCard(
+                                onHold: () =>
+                                    taskMenu(context, ref, task.id, task.title),
                                 task: task,
                                 onTap: () => context.push('/task/${task.id}'),
                                 onPickQuadrant: (q) => ref
@@ -320,12 +325,18 @@ class QuadrantTasksPage extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: TaskCard(
+                              onLongPress: () =>
+                                  taskMenu(context, ref, task.id, task.title),
                               task: task,
                               nowLocal: now,
                               onTap: () => context.push('/task/${task.id}'),
                               onToggleCompleted: (v) => ref
                                   .read(taskActionsProvider)
-                                  .setCompleted(task.id, completed: v),
+                                  .setCompleted(
+                                    task.id,
+                                    context: context,
+                                    completed: v,
+                                  ),
                             ),
                           ),
                           PopupMenuButton<String>(
@@ -363,8 +374,10 @@ class QuadrantTasksPage extends ConsumerWidget {
   }
 }
 
-class _DraggableTaskMiniCard extends StatelessWidget {
+class _DraggableTaskMiniCard extends StatefulWidget {
+  final VoidCallback onHold;
   const _DraggableTaskMiniCard({
+    required this.onHold,
     required this.task,
     required this.onTap,
     required this.onPickQuadrant,
@@ -373,12 +386,29 @@ class _DraggableTaskMiniCard extends StatelessWidget {
   final TaskRow task;
   final VoidCallback onTap;
   final ValueChanged<TaskQuadrant?> onPickQuadrant;
+  @override
+  State<_DraggableTaskMiniCard> createState() => _MiniState();
+}
+
+class _MiniState extends State<_DraggableTaskMiniCard> {
+  TaskRow get task => widget.task;
+  VoidCallback get onTap => widget.onTap;
+  ValueChanged<TaskQuadrant?> get onPickQuadrant => widget.onPickQuadrant;
+  double distance = 0;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: LongPressDraggable<String>(
+        maxSimultaneousDrags: 1,
+        onDragStarted: () => distance = 0,
+        onDragUpdate: (details) => distance += details.delta.distance,
+        onDragEnd: (details) {
+          if (distance < 12) {
+            widget.onHold();
+          }
+        },
         data: task.id,
         feedback: Material(
           elevation: 6,

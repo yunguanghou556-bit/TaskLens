@@ -1,3 +1,5 @@
+import 'package:tasklens/features/tasks/task_menu.dart';
+import 'package:tasklens/features/habits/hub.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -72,6 +74,7 @@ class HomeDashboardPage extends ConsumerWidget {
                 _buildStatsRow(context, stats),
                 const SizedBox(height: 16),
                 _buildQuickActions(context),
+                const TodayHabits(),
                 const SizedBox(height: 20),
                 if (items.isEmpty) _buildEmptyState(context),
                 if (overdueList.isNotEmpty) ...[
@@ -88,12 +91,18 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)
-                                .setCompleted(task.id, completed: val),
+                                .setCompleted(
+                                  task.id,
+                                  context: context,
+                                  completed: val,
+                                ),
                           ),
                         ),
                       ),
@@ -112,12 +121,18 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)
-                                .setCompleted(task.id, completed: val),
+                                .setCompleted(
+                                  task.id,
+                                  context: context,
+                                  completed: val,
+                                ),
                           ),
                         ),
                       ),
@@ -136,12 +151,18 @@ class HomeDashboardPage extends ConsumerWidget {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: TaskCard(
+                            onLongPress: () =>
+                                taskMenu(context, ref, task.id, task.title),
                             task: task,
                             nowLocal: nowLocal,
                             onTap: () => context.push('/task/${task.id}'),
                             onToggleCompleted: (val) => ref
                                 .read(taskActionsProvider)
-                                .setCompleted(task.id, completed: val),
+                                .setCompleted(
+                                  task.id,
+                                  context: context,
+                                  completed: val,
+                                ),
                           ),
                         ),
                       ),

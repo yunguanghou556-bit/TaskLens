@@ -147,6 +147,18 @@ class ReminderMethodChannel(
                 }
                 result.success(NotificationFactory.vibrationMuted(context, task))
             }
+            "getMutedTaskIds" -> result.success(NotificationFactory.mutedTaskIds(context))
+            "replaceMutedTaskIds" -> {
+                val ids = (call.argument<List<*>>("taskIds") ?: emptyList<Any>())
+                    .filterIsInstance<String>()
+                    .toSet()
+                NotificationFactory.replaceMutedTaskIds(context, ids)
+                result.success(null)
+            }
+            "clearPendingReminderMutes" -> {
+                NotificationFactory.clearPendingMutes(context)
+                result.success(null)
+            }
             "testPulse" -> result.success(NotificationFactory.pulse(context))
             "configureDelivery" -> {
                 NotificationFactory.preferences(context).edit()

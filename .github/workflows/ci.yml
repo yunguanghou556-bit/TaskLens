@@ -105,7 +105,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define-from-file=cloud/invite-build.json
 
       - name: Cleanup temporary keystore
         if: always()
@@ -126,12 +126,13 @@ jobs:
 
       - name: Upload Release APK Artifact
         if: steps.check_apk.outputs.exists == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: tasklens-m0-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
       - name: Collect Manifest Merger Release Report
         if: always()
@@ -173,7 +174,7 @@ jobs:
             --report "reports/16kb-alignment-report.txt"
 
       - name: Build Android Debug APK (for Debug vs Release Controlled Comparison)
-        run: flutter build apk --debug
+        run: flutter build apk --debug --dart-define-from-file=cloud/invite-build.json
 
       - name: Verify & Upload Debug APK Artifact
         id: check_debug_apk
@@ -190,12 +191,13 @@ jobs:
 
       - name: Upload Debug APK Artifact
         if: steps.check_debug_apk.outputs.exists == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: tasklens-m0-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
       - name: Verify no bundled OCR remains in debug or release
         if: steps.check_debug_apk.outputs.exists == 'true' && steps.check_apk.outputs.exists == 'true'
@@ -208,6 +210,7 @@ jobs:
 
       - name: Upload Audit Reports & Lockfile
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: tasklens-m0-audit-reports
@@ -219,7 +222,7 @@ jobs:
             reports/mlkit-dependencies.txt
             reports/ocr-removal-report.txt
             pubspec.lock
-          retention-days: 30
+          retention-days: 3
 
       - name: Check Dart formatting
         run: |

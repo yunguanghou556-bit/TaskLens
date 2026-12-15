@@ -6,6 +6,7 @@ import 'package:tasklens/features/m0_spike/deep_link_task_page.dart';
 import 'package:tasklens/features/m0_spike/m0_spike_hub_page.dart';
 import 'package:tasklens/features/quadrants/quadrants_page.dart';
 import 'package:tasklens/features/scan/image_import_page.dart';
+import 'package:tasklens/features/settings/account_backup_page.dart';
 import 'package:tasklens/features/settings/image_manager_page.dart';
 import 'package:tasklens/features/settings/privacy_permissions_page.dart';
 import 'package:tasklens/features/settings/reminder_settings_page.dart';
@@ -106,6 +107,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/task/:taskId/edit',
         builder: (context, state) =>
             TaskEditorPage(args: state.extra as TaskEditorArgs?),
+      ),
+      GoRoute(
+        path: '/settings/account',
+        builder: (context, state) => const AccountBackupPage(),
       ),
       GoRoute(
         path: '/settings/reminders',

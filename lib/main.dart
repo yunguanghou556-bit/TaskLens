@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:tasklens/app/app.dart';
+import 'package:tasklens/app/invite_gate.dart';
 import 'package:tasklens/app/router.dart';
 import 'package:tasklens/core/logging/sanitized_logger.dart';
 import 'package:tasklens/data/database/app_database.dart';
@@ -42,7 +43,7 @@ Future<void> main() async {
         appDatabaseProvider.overrideWithValue(database),
         initialDeepLinkTaskIdProvider.overrideWithValue(initialTaskId),
       ],
-      child: const TaskLensApp(),
+      child: const InviteGate(child: TaskLensApp()),
     ),
   );
 }

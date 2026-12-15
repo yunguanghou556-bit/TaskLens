@@ -13,6 +13,24 @@ class AndroidDelivery {
         false;
   }
 
+  static Future<List<String>> mutedTaskIds() async {
+    if (!Platform.isAndroid) return const [];
+    return await _channel.invokeListMethod<String>('getMutedTaskIds') ??
+        const [];
+  }
+
+  static Future<void> replaceMutedTaskIds(List<String> taskIds) async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('replaceMutedTaskIds', {
+      'taskIds': taskIds,
+    });
+  }
+
+  static Future<void> clearPendingMutes() async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('clearPendingReminderMutes');
+  }
+
   static Future<String> testPulse() async {
     try {
       return await _channel.invokeMethod<String>('testPulse') ?? '无法检测振动器';

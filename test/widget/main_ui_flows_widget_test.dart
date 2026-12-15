@@ -157,6 +157,21 @@ void main() {
       expect(find.text('手动创建任务'), findsOneWidget);
       expect(find.text('当前暂无待办任务'), findsOneWidget);
 
+      final plus = find.byTooltip('添加打卡计划');
+      await tester.ensureVisible(plus);
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      expect(find.text('关联已有任务'), findsOneWidget);
+      expect(find.text('新建独立打卡'), findsOneWidget);
+      await tester.ensureVisible(find.text('早起'));
+      await tester.tap(find.text('早起'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存计划'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('打卡'));
+      await tester.tap(find.text('打卡'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('今日打卡  1/1'), findsOneWidget);
       await tester.tap(find.text('任务'));
       await tester.pumpAndSettle();
       expect(find.text('搜索任务名称或课程...'), findsOneWidget);
@@ -175,9 +190,17 @@ void main() {
       await tester.tap(find.text('统计'));
       await tester.pumpAndSettle();
       expect(find.text('任务趋势'), findsOneWidget);
+      await tester.ensureVisible(find.text('任务趋势'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('任务趋势'), const Offset(0, -240));
+      await tester.pumpAndSettle();
       expect(find.text('四象限分布'), findsOneWidget);
       expect(find.text('重置'), findsOneWidget);
 
+      await tester.tap(find.text('打卡统计'));
+      await tester.pumpAndSettle();
+      expect(find.text('本周报告'), findsOneWidget);
+      expect(find.textContaining('已达标 1 / 1'), findsOneWidget);
       await tester.tap(find.text('设置'));
       await tester.pumpAndSettle();
       expect(find.text('提醒设置'), findsOneWidget);

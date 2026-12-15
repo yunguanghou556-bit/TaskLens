@@ -7,8 +7,11 @@ class BatchEntry {
     this.notes,
     this.evidence, {
     this.timeHint,
+    this.habit,
   });
   String? timeHint;
+  final Map<String, dynamic>? habit;
+  bool created = false;
   String title;
   DateTime deadline;
   String notes;

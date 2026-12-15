@@ -20,6 +20,7 @@ class SystemEventReceiver : BroadcastReceiver() {
         executor.execute {
             try {
                 NotificationFactory.ensureChannel(appContext)
+                HabitReceiver.refresh(appContext)
                 val outcome = AlarmScheduler.reconcileFromProjection(appContext)
                 Log.i(
                     TAG,

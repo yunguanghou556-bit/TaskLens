@@ -1,3 +1,4 @@
+import 'package:tasklens/features/widgets/time_wheel.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -122,33 +123,21 @@ class _TaskEditorPageState extends ConsumerState<TaskEditorPage> {
       lastDate: DateTime(2035),
     );
     if (date == null || !mounted) return null;
-    if (withSeconds) {
-      final pickedTime = await showDialog<_PickedHms>(
-        context: context,
-        builder: (_) => _TimeWithSecondsDialog(
-          initialHour: initial.hour,
-          initialMinute: initial.minute,
-          initialSecond: initial.second,
-        ),
-      );
-      if (pickedTime == null) return null;
-      return DateTime(
-        date.year,
-        date.month,
-        date.day,
-        pickedTime.hour,
-        pickedTime.minute,
-        pickedTime.second,
-      );
-    }
-    final time = await showTimePicker(
+    final time = await pickClock(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
+      seconds: withSeconds ? initial.second : null,
+      title: withSeconds ? '选择截止时间' : '选择开始时间',
     );
-    if (time == null) {
-      return DateTime(date.year, date.month, date.day, 23, 59);
-    }
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (time == null) return null;
+    return DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+      time.second,
+    );
   }
 
   Future<void> _addCustomReminderNode() async {
@@ -795,224 +784,6 @@ class _DateTimePickerTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PickedHms {
-  const _PickedHms(this.hour, this.minute, this.second);
-  final int hour;
-  final int minute;
-  final int second;
-}
-
-class _TimeWithSecondsDialog extends StatefulWidget {
-  const _TimeWithSecondsDialog({
-    required this.initialHour,
-    required this.initialMinute,
-    required this.initialSecond,
-  });
-
-  final int initialHour;
-  final int initialMinute;
-  final int initialSecond;
-
-  @override
-  State<_TimeWithSecondsDialog> createState() => _TimeWithSecondsDialogState();
-}
-
-class _TimeWithSecondsDialogState extends State<_TimeWithSecondsDialog> {
-  late int _hour;
-  late int _minute;
-  late int _second;
-  late FixedExtentScrollController _hourCtrl;
-  late FixedExtentScrollController _minCtrl;
-  late FixedExtentScrollController _secCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _hour = widget.initialHour.clamp(0, 23);
-    _minute = widget.initialMinute.clamp(0, 59);
-    _second = widget.initialSecond.clamp(0, 59);
-    _hourCtrl = FixedExtentScrollController(initialItem: _hour);
-    _minCtrl = FixedExtentScrollController(initialItem: _minute);
-    _secCtrl = FixedExtentScrollController(initialItem: _second);
-  }
-
-  @override
-  void dispose() {
-    _hourCtrl.dispose();
-    _minCtrl.dispose();
-    _secCtrl.dispose();
-    super.dispose();
-  }
-
-  void _jumpTo(int h, int m, int s) {
-    setState(() {
-      _hour = h;
-      _minute = m;
-      _second = s;
-    });
-    _hourCtrl.jumpToItem(h);
-    _minCtrl.jumpToItem(m);
-    _secCtrl.jumpToItem(s);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final preview =
-        '${_hour.toString().padLeft(2, '0')}:'
-        '${_minute.toString().padLeft(2, '0')}:'
-        '${_second.toString().padLeft(2, '0')}';
-
-    return AlertDialog(
-      title: const Text('选择截止时间（时:分:秒）'),
-      content: SizedBox(
-        width: 280,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: TaskLensColors.brandPurpleSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                preview,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: TaskLensColors.brandPurpleDeep,
-                  letterSpacing: 1.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 150,
-              child: Row(
-                children: [
-                  _buildWheel(
-                    label: '时',
-                    controller: _hourCtrl,
-                    count: 24,
-                    selectedValue: _hour,
-                    onChanged: (v) => setState(() => _hour = v),
-                  ),
-                  const Text(
-                    ':',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                  ),
-                  _buildWheel(
-                    label: '分',
-                    controller: _minCtrl,
-                    count: 60,
-                    selectedValue: _minute,
-                    onChanged: (v) => setState(() => _minute = v),
-                  ),
-                  const Text(
-                    ':',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                  ),
-                  _buildWheel(
-                    label: '秒',
-                    controller: _secCtrl,
-                    count: 60,
-                    selectedValue: _second,
-                    onChanged: (v) => setState(() => _second = v),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.center,
-              children: [
-                ActionChip(
-                  label: const Text('23:59:00', style: TextStyle(fontSize: 12)),
-                  onPressed: () => _jumpTo(23, 59, 0),
-                ),
-                ActionChip(
-                  label: const Text('00:00:00', style: TextStyle(fontSize: 12)),
-                  onPressed: () => _jumpTo(0, 0, 0),
-                ),
-                ActionChip(
-                  label: const Text('当前+1分钟', style: TextStyle(fontSize: 12)),
-                  onPressed: () {
-                    final target = DateTime.now().add(
-                      const Duration(minutes: 1),
-                    );
-                    _jumpTo(target.hour, target.minute, 0);
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_PickedHms(_hour, _minute, _second)),
-          child: const Text('确定'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWheel({
-    required String label,
-    required FixedExtentScrollController controller,
-    required int count,
-    required int selectedValue,
-    required ValueChanged<int> onChanged,
-  }) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: Colors.black54),
-          ),
-          const SizedBox(height: 4),
-          Expanded(
-            child: ListWheelScrollView.useDelegate(
-              controller: controller,
-              itemExtent: 38,
-              physics: const FixedExtentScrollPhysics(),
-              onSelectedItemChanged: onChanged,
-              childDelegate: ListWheelChildBuilderDelegate(
-                childCount: count,
-                builder: (context, index) {
-                  final selected = index == selectedValue;
-                  return Center(
-                    child: Text(
-                      index.toString().padLeft(2, '0'),
-                      style: TextStyle(
-                        fontSize: selected ? 20 : 15,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        color: selected
-                            ? TaskLensColors.brandPurple
-                            : Colors.black54,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

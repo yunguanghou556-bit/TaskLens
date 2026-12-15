@@ -26,6 +26,13 @@ class SettingsPage extends ConsumerWidget {
               child: Column(
                 children: [
                   _SettingsTile(
+                    icon: Icons.cloud_sync_outlined,
+                    title: '账号与云备份',
+                    subtitle: '绑定邮箱、云端备份与换机恢复（免费，不含图片）',
+                    onTap: () => context.push('/settings/account'),
+                  ),
+                  const Divider(height: 1),
+                  _SettingsTile(
                     icon: Icons.notifications_active_outlined,
                     title: '提醒设置',
                     subtitle: '提醒节点、声音与震动',
@@ -35,7 +42,7 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsTile(
                     icon: Icons.auto_awesome_outlined,
                     title: '云端识图（可选）',
-                    subtitle: 'DeepSeek、智谱、豆包 · 粘贴并保存密钥',
+                    subtitle: 'DeepSeek · 粘贴并保存密钥',
                     onTap: () => Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => const VisionSettings()),
                     ),
@@ -103,7 +110,7 @@ class SettingsPage extends ConsumerWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  '版本：0.1.4 测试版（5）',
+                  '版本：1.2',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -178,18 +185,23 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
       status = null;
     });
     try {
-      final tag = await UpdateCheck.check();
+      final info = await UpdateCheck.checkDetailed();
       if (!mounted) return;
-      if (tag == null) {
+      if (info == null) {
         status = '暂无更新的正式版本';
         return;
       }
-      status = '发现新版 $tag';
+      status = '发现新版 ${info.tag}';
+      final highlightsText = info.highlights.isEmpty
+          ? ''
+          : '\n\n本次更新：\n${info.highlights.map((h) => '• $h').join('\n')}';
       final go = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: Text('发现新版 $tag'),
-          content: const Text('前往 TaskLens 发布页查看更新说明，下载新版 APK 即可覆盖安装。请保留原应用。'),
+          title: Text('发现新版 ${info.tag}'),
+          content: Text(
+            '前往 TaskLens 官网下载页获取新版 APK 即可覆盖安装，请保留原应用。$highlightsText',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
@@ -197,12 +209,12 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('查看更新'),
+              child: const Text('前往官网下载'),
             ),
           ],
         ),
       );
-      if (go == true && mounted) await UpdateCheck.open();
+      if (go == true && mounted) await UpdateCheck.open(info.downloadPageUrl);
     } on FormatException catch (e) {
       status = e.message;
     } catch (_) {
@@ -247,7 +259,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                'TaskLens 0.1.4 测试版（5） · 任务保存在本机',
+                'TaskLens 1.2 · 本地优先，可选云备份',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

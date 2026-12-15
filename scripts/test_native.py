@@ -17,9 +17,10 @@ class NativeTest(unittest.TestCase):
         cls.addClassCleanup(out.cleanup)
         lib = Path(out.name) / "image.so"
         subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                        "-shared", "-fPIC", "-O2", "android/app/src/main/cpp/image.cpp",
+                        "-shared", "-fPIC", "-O2", "android/app/src/main/cpp/image.cpp", "android/app/src/main/cpp/habits.cpp",
                         "-o", lib], cwd=ROOT, check=True)
-        cls.prepare = ct.CDLL(str(lib)).prepare_rgba
+        cls.native = ct.CDLL(str(lib))
+        cls.prepare = cls.native.prepare_rgba
         cls.prepare.argtypes = [ct.POINTER(ct.c_uint8), ct.c_uint32, ct.c_uint32, ct.c_uint32]
         cls.sql = Path(out.name) / "counts"
         harness = """
@@ -61,6 +62,22 @@ int main(void) {
             expected.append(counts)
         output = subprocess.check_output([self.sql], input=chr(10).join(queries), text=True)
         self.assertEqual([json.loads(line) for line in output.splitlines()], expected)
+
+    def test_habits(self):
+        import datetime
+        start = datetime.date(2024, 2, 25)
+        epoch = datetime.date(1970, 1, 1)
+        for i in range(1500):
+            day = start + datetime.timedelta(days=i)
+            due = self.native.tl_due((day-epoch).days,(start-epoch).days,3,31)
+            self.assertEqual(bool(due), i%3==0 and day.weekday()<5)
+        self.assertEqual(self.native.tl_focus(3600,1500,300),3000)
+        self.assertEqual(self.native.tl_badges(21,21),7)
+        self.assertEqual(self.native.tl_streak(7,0),7)
+        self.assertEqual(self.native.tl_streak(7,-1),0)
+        sql = "SELECT habit_totals(a,g,t) FROM (SELECT 2 a,3 g,0 t UNION ALL SELECT 25,25,1);"
+        result = subprocess.check_output([self.sql],input=sql,text=True)
+        self.assertEqual(json.loads(result),[1,1500,27])
 
     def test_image(self):
         def pixels(a, b):

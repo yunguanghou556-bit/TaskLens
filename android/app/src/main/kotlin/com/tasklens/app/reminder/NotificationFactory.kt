@@ -105,6 +105,32 @@ object NotificationFactory {
     fun vibrationMuted(context: Context, task: String) =
         preferences(context).getBoolean("quiet_task_$task", false)
 
+    fun mutedTaskIds(context: Context): List<String> =
+        preferences(context).all.entries
+            .filter { it.key.startsWith("quiet_task_") && it.value == true }
+            .map { it.key.removePrefix("quiet_task_") }
+            .filter { it.isNotEmpty() }
+
+    @Synchronized fun replaceMutedTaskIds(context: Context, taskIds: Set<String>) {
+        val prefs = preferences(context)
+        val editor = prefs.edit()
+        for (key in prefs.all.keys) {
+            if (key.startsWith("quiet_task_")) {
+                editor.remove(key)
+            }
+        }
+        for (id in taskIds) {
+            if (id.isNotBlank()) {
+                editor.putBoolean("quiet_task_$id", true)
+            }
+        }
+        editor.apply()
+    }
+
+    @Synchronized fun clearPendingMutes(context: Context) {
+        pending(context).edit().clear().apply()
+    }
+
     @Synchronized fun setVibrationMuted(context: Context, task: String, muted: Boolean) {
         val editor = preferences(context).edit()
         if (muted) editor.putBoolean("quiet_task_$task", true)
