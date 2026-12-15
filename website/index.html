@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskLens 1.1 — 截图即任务，截止不错过</title>
+  <meta name="description" content="TaskLens 是面向大学生的本地优先截图标注、四象限、闹钟提醒与习惯打卡应用。1.1 新增免费邮箱绑定与多设备结构化云备份恢复。" />
+  <meta name="theme-color" content="#7C3AED" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='20%25' y1='15%25' x2='85%25' y2='90%25'%3E%3Cstop offset='0%25' stop-color='%232657B9'/%3E%3Cstop offset='40%25' stop-color='%230A195E'/%3E%3Cstop offset='100%25' stop-color='%23030B44'/%3E%3C/linearGradient%3E%3ClinearGradient id='bar' x1='15%25' y1='20%25' x2='88%25' y2='80%25'%3E%3Cstop offset='0%25' stop-color='%23FFDEFD'/%3E%3Cstop offset='35%25' stop-color='%23BB69FF'/%3E%3Cstop offset='65%25' stop-color='%237047FF'/%3E%3Cstop offset='100%25' stop-color='%2300E3FB'/%3E%3C/linearGradient%3E%3ClinearGradient id='stem' x1='55%25' y1='10%25' x2='45%25' y2='95%25'%3E%3Cstop offset='0%25' stop-color='%2317239E'/%3E%3Cstop offset='50%25' stop-color='%2304BAFF'/%3E%3Cstop offset='100%25' stop-color='%2300F5F0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='108' height='108' rx='26' fill='url(%23bg)'/%3E%3Cg transform='translate(18.9,18) scale(0.65)'%3E%3Cpath d='M15,43 L40,62 L40,38 Z' fill='%23332BE3'/%3E%3Cpath d='M40,36 H65 V92 H40 Z' fill='url(%23stem)'/%3E%3Cpath d='M40,92 L65,73 V92 Z' fill='%23005EF8'/%3E%3Cpath d='M15,43 L31,20 Q31.6,19 33,19 H93 L84,38 Q83.7,39 82,39 H40 Q28,40 15,43 Z' fill='url(%23bar)'/%3E%3C/g%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --brand: #7C3AED;
+      --brand-deep: #5B21B6;
+      --brand-soft: #F3EEFF;
+      --brand-glow: rgba(124, 58, 237, 0.16);
+      --cyan: #06B6D4;
+      --q1: #DC2626;
+      --q1-bg: #FEE2E2;
+      --q2: #2563EB;
+      --q2-bg: #DBEAFE;
+      --q3: #D97706;
+      --q3-bg: #FEF3C7;
+      --q4: #059669;
+      --q4-bg: #D1FAE5;
+
+      --bg: #F8F7FC;
+      --bg-elevated: #FFFFFF;
+      --bg-subtle: #F1EEF9;
+      --bg-nav: rgba(248, 247, 252, 0.82);
+      --border: #EBE7F5;
+      --border-strong: #DCD5EE;
+      --text: #161423;
+      --text-2: #524E69;
+      --text-3: #7A7592;
+      --shadow-sm: 0 2px 10px rgba(28, 22, 60, 0.04);
+      --shadow-md: 0 12px 36px rgba(34, 24, 78, 0.08);
+      --shadow-lg: 0 28px 68px rgba(32, 20, 82, 0.14);
+      --phone-bezel: #181626;
+      --phone-screen: #F8F7FC;
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --brand: #9D6BFF;
+      --brand-deep: #7C3AED;
+      --brand-soft: rgba(157, 107, 255, 0.16);
+      --brand-glow: rgba(157, 107, 255, 0.28);
+      --q1-bg: rgba(220, 38, 38, 0.18);
+      --q2-bg: rgba(37, 99, 235, 0.18);
+      --q3-bg: rgba(217, 119, 6, 0.18);
+      --q4-bg: rgba(5, 150, 105, 0.18);
+
+      --bg: #0B0A12;
+      --bg-elevated: #141221;
+      --bg-subtle: #1D1A2E;
+      --bg-nav: rgba(11, 10, 18, 0.80);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F5F4FB;
+      --text-2: #BAB5D1;
+      --text-3: #8781A3;
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 32px 80px rgba(0, 0, 0, 0.65);
+      --phone-bezel: #221F35;
+      --phone-screen: #12101D;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; }
+
+    /* 背景光晕 */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(62% 45% at 18% 0%, var(--brand-glow), transparent 70%),
+        radial-gradient(50% 42% at 88% 8%, rgba(4, 186, 255, 0.10), transparent 68%);
+    }
+
+    .container {
+      width: min(1140px, calc(100% - 36px));
+      margin: 0 auto;
+    }
+
+    /* 顶部导航 */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: var(--bg-nav);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      border: 1px solid rgba(124, 58, 237, 0.22);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      color: var(--text-2);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-2);
+      display: grid;
+      place-items: center;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 14px;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 10px 18px;
+      border: 1px solid transparent;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--brand) 0%, var(--brand-deep) 100%);
+      color: #fff;
+      box-shadow: 0 10px 24px rgba(124, 58, 237, 0.28);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 30px rgba(124, 58, 237, 0.36);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .btn-lg {
+      padding: 13px 22px;
+      font-size: 15px;
+      border-radius: 16px;
+    }
+
+    /* Hero 区域 */
+    .hero {
+      padding: 54px 0 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10B981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    }
+
+    .hero h1 {
+      margin: 20px 0 16px;
+      font-size: clamp(34px, 4.6vw, 54px);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .gradient-text {
+      background: linear-gradient(125deg, var(--brand) 0%, #515DFF 52%, #00B8D9 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      margin: 0 0 26px;
+      font-size: 17px;
+      color: var(--text-2);
+      max-width: 540px;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .trust-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* 手机交互原型 */
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phone-frame {
+      width: min(356px, 100%);
+      border-radius: 40px;
+      padding: 11px;
+      background: linear-gradient(155deg, #2D2847 0%, var(--phone-bezel) 55%, #110F1D 100%);
+      box-shadow: var(--shadow-lg), inset 0 1px 1px rgba(255, 255, 255, 0.18);
+      position: relative;
+    }
+
+    .phone-screen {
+      background: var(--phone-screen);
+      border-radius: 30px;
+      overflow: hidden;
+      min-height: 556px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .phone-status {
+      padding: 10px 18px 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-2);
+    }
+
+    .phone-notch {
+      width: 68px;
+      height: 18px;
+      border-radius: 999px;
+      background: #0F0D18;
+    }
+
+    .phone-body {
+      padding: 10px 14px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .phone-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .phone-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .phone-pill-btn {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      border: none;
+    }
+
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .mini-stat {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 10px;
+    }
+
+    .mini-stat strong {
+      display: block;
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .mini-stat span {
+      font-size: 11px;
+      color: var(--text-3);
+    }
+
+    .task-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      text-align: left;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      width: 100%;
+    }
+
+    .task-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--brand);
+    }
+
+    .task-check {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 2px solid var(--brand);
+      flex-shrink: 0;
+      margin-top: 2px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      transition: background 0.15s ease;
+    }
+
+    .task-card.done .task-check {
+      background: var(--brand);
+    }
+
+    .task-card.done .task-name {
+      text-decoration: line-through;
+      color: var(--text-3);
+    }
+
+    .task-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-3);
+    }
+
+    .q-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .q1 { background: var(--q1-bg); color: var(--q1); }
+    .q2 { background: var(--q2-bg); color: var(--q2); }
+    .q3 { background: var(--q3-bg); color: var(--q3); }
+    .q4 { background: var(--q4-bg); color: var(--q4); }
+
+    .quad-grid-mini {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .quad-box {
+      border-radius: 16px;
+      padding: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .quad-box h4 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .quad-item {
+      font-size: 11.5px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .habit-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .habit-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .habit-title { font-size: 13.5px; font-weight: 700; }
+    .habit-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--q4-bg);
+      color: var(--q4);
+    }
+
+    .progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--brand), #06B6D4);
+      transition: width 0.25s ease;
+    }
+
+    .cloud-card-mini {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .phone-nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 8px 10px 10px;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border);
+    }
+
+    .phone-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .phone-tab.active {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .phone-hint {
+      font-size: 12px;
+      color: var(--text-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 通用区块标题 */
+    section { padding: 54px 0; }
+
+    .section-head {
+      max-width: 680px;
+      margin-bottom: 30px;
+    }
+
+    .eyebrow {
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 8px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 3.3vw, 38px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 15.5px;
+    }
+
+    /* Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+    }
+
+    .bento-card {
+      grid-column: span 4;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .bento-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+    }
+
+    .bento-card.span-7 { grid-column: span 7; }
+    .bento-card.span-5 { grid-column: span 5; }
+    .bento-card.span-6 { grid-column: span 6; }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+
+    .bento-card h3 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      letter-spacing: -0.015em;
+    }
+
+    .bento-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+
+    .visual-box {
+      border-radius: 16px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 14px;
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pipe-node {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 12px;
+    }
+
+    .pipe-node strong { display: block; font-size: 12.5px; margin-bottom: 2px; }
+    .pipe-node span { color: var(--text-3); font-size: 11px; }
+    .pipe-arrow { color: var(--brand); font-weight: 800; }
+
+    .chip-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .node-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    .node-chip.hot {
+      border-color: rgba(124, 58, 237, 0.35);
+      color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    /* 隐私与数据边界 */
+    .privacy-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .boundary-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .boundary-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .boundary-badge.cloud { background: var(--q4-bg); color: var(--q4); }
+    .boundary-badge.local { background: var(--brand-soft); color: var(--brand); }
+
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+
+    .check-list svg { flex-shrink: 0; margin-top: 3px; }
+
+    /* 下载中心 */
+    .download-panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 28px;
+      padding: 32px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 28px;
+      align-items: start;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .meta-item {
+      background: var(--bg-subtle);
+      border-radius: 14px;
+      padding: 11px 13px;
+    }
+
+    .meta-item span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+
+    .meta-item strong {
+      font-size: 14px;
+      font-weight: 700;
+      word-break: break-all;
+    }
+
+    .sha-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .sha-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 9px;
+    }
+
+    .download-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+    }
+
+    .upgrade-steps {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--text-2);
+      display: grid;
+      gap: 6px;
+    }
+
+    /* 更新日志 & FAQ */
+    .split-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 14px;
+    }
+
+    .release-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+
+    .release-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .release-top h3 { margin: 0; font-size: 17px; }
+    .release-date { font-size: 12px; color: var(--text-3); }
+
+    .release-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-2);
+      font-size: 13.5px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .faq-list { display: grid; gap: 10px; }
+
+    details.faq {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 18px;
+    }
+
+    details.faq summary {
+      font-weight: 700;
+      font-size: 14.5px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    details.faq summary::after {
+      content: "+";
+      font-size: 18px;
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    details.faq[open] summary::after { content: "−"; }
+    details.faq p {
+      margin: 10px 0 0;
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 42px;
+      color: var(--text-3);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Toast & Modal */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 16px);
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 90;
+      box-shadow: var(--shadow-md);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 8, 22, 0.56);
+      backdrop-filter: blur(6px);
+      display: none;
+      place-items: center;
+      padding: 20px;
+      z-index: 80;
+    }
+
+    .modal-backdrop.open { display: grid; }
+
+    .modal {
+      width: min(460px, 100%);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .modal h3 { margin: 0 0 8px; }
+    .modal p { margin: 0 0 14px; font-size: 14px; color: var(--text-2); }
+
+    /* 滚动渐显 */
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.5s ease, transform 0.5s ease;
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 940px) {
+      .hero { grid-template-columns: 1fr; padding-top: 32px; gap: 36px; }
+      .bento-card, .bento-card.span-7, .bento-card.span-5, .bento-card.span-6 { grid-column: span 12; }
+      .privacy-grid, .download-panel, .split-two { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    @media (max-width: 600px) {
+      .pipeline { grid-template-columns: 1fr; }
+      .pipe-arrow { transform: rotate(90deg); text-align: center; }
+      .download-panel { padding: 20px; }
+      .meta-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <svg width="32" height="32" viewBox="0 0 108 108" aria-hidden="true">
+          <defs>
+            <linearGradient id="navBg" x1="20%" y1="15%" x2="85%" y2="90%">
+              <stop offset="0%" stop-color="#2657B9"/>
+              <stop offset="35%" stop-color="#0A195E"/>
+              <stop offset="100%" stop-color="#030B44"/>
+            </linearGradient>
+            <linearGradient id="navBar" x1="15%" y1="20%" x2="88%" y2="80%">
+              <stop offset="0%" stop-color="#FFDEFD"/>
+              <stop offset="28%" stop-color="#BB69FF"/>
+              <stop offset="55%" stop-color="#7047FF"/>
+              <stop offset="100%" stop-color="#00E3FB"/>
+            </linearGradient>
+            <linearGradient id="navStem" x1="55%" y1="10%" x2="45%" y2="95%">
+              <stop offset="0%" stop-color="#17239E"/>
+              <stop offset="50%" stop-color="#04BAFF"/>
+              <stop offset="100%" stop-color="#00F5F0"/>
+            </linearGradient>
+          </defs>
+          <rect width="108" height="108" rx="26" fill="url(#navBg)"/>
+          <g transform="translate(18.9,18) scale(0.65)">
+            <path d="M15,43 L40,62 L40,38 Z" fill="#332BE3"/>
+            <path d="M40,36 H65 V92 H40 Z" fill="url(#navStem)"/>
+            <path d="M40,92 L65,73 V92 Z" fill="#005EF8"/>
+            <path d="M15,43 L31,20 Q31.6,19 33,19 H93 L84,38 Q83.7,39 82,39 H40 Q28,40 15,43 Z" fill="url(#navBar)"/>
+          </g>
+        </svg>
+        <span>TaskLens</span>
+        <span class="brand-badge" id="navVersionBadge">v1.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#features">核心功能</a>
+        <a href="#privacy">隐私边界</a>
+        <a href="#download">下载升级</a>
+        <a href="#changelog">更新日志</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" type="button" title="切换浅色 / 深色主题" aria-label="切换主题">
+          <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+        <a class="btn btn-primary" href="#download">下载 v1.1</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero 首屏 -->
+    <section class="container hero">
+      <div>
+        <div class="pill">
+          <span class="pill-dot"></span>
+          <span id="heroReleasePill">1.1 正式版 · 免费邮箱验证码登录与多设备云备份</span>
+        </div>
+        <h1>
+          截图即任务，<br />
+          <span class="gradient-text">截止不错过</span>
+        </h1>
+        <p class="hero-sub">
+          专为大学生打造的本地优先截图标注与时间管理应用。拍下课程群通知、考试安排或实验要求，一键拆解成四象限任务、闹钟级提醒与习惯打卡；现在更支持免费邮箱绑定与换机无损恢复。
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#download">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            获取 Android 1.1 安装包
+          </a>
+          <a class="btn btn-secondary btn-lg" href="#privacy">查看隐私与数据边界</a>
+        </div>
+
+        <div class="trust-row">
+          <span class="trust-chip">本地优先 · 离线可用</span>
+          <span class="trust-chip">零广告 · 零推送打扰</span>
+          <span class="trust-chip">16 KB 页对齐原生架构</span>
+          <span class="trust-chip">SHA-256 完整性校验</span>
+        </div>
+      </div>
+
+      <!-- 真机交互模型 -->
+      <div class="phone-stage">
+        <div class="phone-frame" aria-label="TaskLens 应用交互预览">
+          <div class="phone-screen">
+            <div class="phone-status">
+              <span>12:30</span>
+              <div class="phone-notch"></div>
+              <span>5G · 100%</span>
+            </div>
+            <div class="phone-body" id="phoneBody"></div>
+            <div class="phone-nav" role="tablist" aria-label="预览页面切换">
+              <button class="phone-tab active" data-tab="home" type="button">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                首页
+              </button>
+              <button class="phone-tab" data-tab="quadrants" type="button">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+                四象限
+              </button>
+              <button class="phone-tab" data-tab="habits" type="button">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                打卡
+              </button>
+              <button class="phone-tab" data-tab="backup" type="button">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                云备份
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="phone-hint">可点击上方屏幕中的任务勾选、番茄计时与底部导航体验</div>
+      </div>
+    </section>
+
+    <!-- Bento Grid 核心功能 -->
+    <section id="features" class="container reveal">
+      <div class="section-head">
+        <div class="eyebrow">Core Capabilities</div>
+        <h2>把零散课程通知与长期自律装进同一个轻量工具</h2>
+        <p>每一个功能都围绕大学生真实校园场景打磨，拒绝臃肿社交和强制订阅。</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card span-7">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            </div>
+            <h3>AI 识图 &amp; 文本批量建任务</h3>
+            <p>支持选图裁剪后由 DeepSeek 识别考试、作业与打卡计划，也支持直接分享群通知文字或粘贴 AI 回复，一次核对批量入库。</p>
+          </div>
+          <div class="visual-box">
+            <div class="pipeline">
+              <div class="pipe-node"><strong>1. 截图或分享通知</strong><span>教务通知 / QQ 群消息</span></div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-node"><strong>2. 识别与提取时间</strong><span>保留原文时间证据</span></div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-node"><strong>3. 批量生成任务</strong><span>自动挂上截止闹钟</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card span-5">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+            </div>
+            <h3>四象限优先级与实时统计</h3>
+            <p>按重要与紧急程度直观分区，支持分类计数、待办趋势与严格准时率统计，轻重缓急一眼看清。</p>
+          </div>
+          <div class="visual-box">
+            <div class="chip-cloud">
+              <span class="q-tag q1">I · 重要且紧急</span>
+              <span class="q-tag q2">II · 重要但不紧急</span>
+              <span class="q-tag q3">III · 不重要但紧急</span>
+              <span class="q-tag q4">IV · 适当处理</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card span-5">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </div>
+            <h3>闹钟级截止提醒与重启对账</h3>
+            <p>支持系统精确闹钟与高紧急振动模式，手机重启、跨时区或更新覆盖后由原生广播接收器自动重建提醒队列。</p>
+          </div>
+          <div class="visual-box">
+            <div class="chip-cloud">
+              <span class="node-chip hot">提前 1 天</span>
+              <span class="node-chip hot">提前 1 小时</span>
+              <span class="node-chip">提前 30 分钟</span>
+              <span class="node-chip hot">截止时刻</span>
+              <span class="node-chip">单任务静音</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card span-7">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            </div>
+            <h3>1.1 新增：免费邮箱绑定与多设备恢复</h3>
+            <p>无需记密码、无需任何认证费。已激活用户绑定邮箱后即可一键备份；卸载重装或换平板/新手机时，在门禁页通过同一邮箱验证码恢复授权并还原数据。</p>
+          </div>
+          <div class="visual-box">
+            <div class="pipeline">
+              <div class="pipe-node"><strong>原设备绑定邮箱</strong><span>保留原本地数据</span></div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-node"><strong>加密通道备份</strong><span>SHA-256 + 行级隔离</span></div>
+              <div class="pipe-arrow">→</div>
+              <div class="pipe-node"><strong>新设备邮箱恢复</strong><span>预览数量 · 支持撤回</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card span-6">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10z"/><path d="M12 6v6l4 2"/></svg>
+            </div>
+            <h3>四模式习惯打卡 &amp; 番茄专注</h3>
+            <p>支持「一次完成 / 数量累计 / 番茄计时 / 手动数值」，配套连续天数勋章、补签、学习照片记录与 CSV 表格导出。</p>
+          </div>
+        </article>
+
+        <article class="bento-card span-6">
+          <div>
+            <div class="card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+            </div>
+            <h3>纯正本地性能与原生 C/C++ 加速</h3>
+            <p>SQLite WAL 模式保障读写稳健，统计聚合与图片预处理通过 C/C++ 原生模块执行，全面满足 Android 15/16 的 16 KB 内存页对齐要求。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 隐私与数据边界 -->
+    <section id="privacy" class="container reveal">
+      <div class="section-head">
+        <div class="eyebrow">Privacy &amp; Data Boundary</div>
+        <h2>哪些上云、哪些绝不出本机，写得一清二楚</h2>
+        <p>云端备份采用服务端认证的用户行级隔离（RLS），仅在您主动点击备份或恢复时同步结构化数据。</p>
+      </div>
+
+      <div class="privacy-grid">
+        <div class="boundary-card">
+          <span class="boundary-badge cloud">云端安全备份（免费结构化数据）</span>
+          <h3>换机可找回的核心学习记录</h3>
+          <ul class="check-list">
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg><span>全部任务标题、课程名、备注、起止时间与四象限分类</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg><span>提醒偏移节点、震动/闹钟偏好与单任务静音配置（恢复后自动重排系统闹钟）</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg><span>习惯打卡计划、每日打卡记录、暂停区间、模板与统计重置基线</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg><span>每次恢复前自动在本机保存回滚副本，发现误操作可一键撤回</span></li>
+          </ul>
+        </div>
+
+        <div class="boundary-card">
+          <span class="boundary-badge local">永远仅留本机，严禁上传</span>
+          <h3>隐私敏感凭证与本地媒体文件</h3>
+          <ul class="check-list">
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.4"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span><strong>DeepSeek API Key</strong>：仅保存在本机安全存储（Keystore 加密），绝不上传或同步</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.4"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span><strong>任务截图与打卡照片</strong>：仅保存在应用私有目录，换机后原照片不会随云备份迁移</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.4"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span><strong>邀请码安装凭据与登录令牌</strong>：严格隔离于本机安全存储，不写入业务备份包</span></li>
+            <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.4"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span><strong>防绕过门禁</strong>：仅已绑定有效邀请码的邮箱可通过恢复入口，未绑码邮箱一律拦截</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载中心 -->
+    <section id="download" class="container reveal">
+      <div class="section-head">
+        <div class="eyebrow">Download &amp; Upgrade</div>
+        <h2>获取 TaskLens Android 安装包</h2>
+        <p>已安装 1.0 的用户请保留原应用直接覆盖安装，所有本地任务、打卡与激活状态都会完整保留。</p>
+      </div>
+
+      <div class="download-panel">
+        <div>
+          <div class="pill" style="margin-bottom: 14px;">
+            <span class="pill-dot"></span>
+            <span>最新正式版 · <strong id="dlTag">v1.1.0</strong></span>
+          </div>
+          <h3 style="margin: 0 0 6px; font-size: 24px;" id="dlTitle">TaskLens 1.1 (Android APK)</h3>
+          <p style="margin: 0; color: var(--text-2); font-size: 14px;">同包名、同正式证书签名，支持从 0.2.3 / 1.0 直接覆盖升级。</p>
+
+          <div class="meta-grid">
+            <div class="meta-item"><span>版本号 / 构建号</span><strong id="dlVersion">1.1 (build 12)</strong></div>
+            <div class="meta-item"><span>安装包体积</span><strong id="dlSize">65.3 MB</strong></div>
+            <div class="meta-item"><span>应用包名</span><strong id="dlPkg">com.tasklens.mobile</strong></div>
+            <div class="meta-item"><span>系统要求 / 发布日期</span><strong id="dlAndroidDate">Android 6.0+ · 2026-12-15</strong></div>
+          </div>
+
+          <div class="sha-box">
+            <span class="sha-text" id="dlSha">SHA-256: ed65f46415099959d0cf143a584a74e586700afee64e6dd0d0412154f6be8eb2</span>
+            <button class="copy-btn" id="copyShaBtn" type="button">复制校验值</button>
+          </div>
+        </div>
+
+        <div class="download-actions">
+          <strong style="font-size: 15px;">选择下载通道</strong>
+          <a class="btn btn-primary btn-lg" id="cnDownloadBtn" href="#download">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="cnBtnText">国内直连下载（免 VPN）</span>
+          </a>
+          <div id="cnCodeRow" style="display:none; font-size: 12.5px; color: var(--text-2); justify-content: space-between; align-items: center;">
+            <span>提取码：<strong id="cnCodeVal"></strong></span>
+            <button class="copy-btn" id="copyCodeBtn" type="button">复制提取码</button>
+          </div>
+
+          <a class="btn btn-secondary" id="ghApkBtn" href="https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.1.0/TaskLens-v1.1.0.apk" target="_blank" rel="noopener">
+            GitHub 官方直链（需可访问 GitHub）
+          </a>
+          <a class="btn btn-secondary" id="ghPageBtn" href="https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.1.0" target="_blank" rel="noopener">
+            前往 TaskLens-Releases 发布页
+          </a>
+
+          <ol class="upgrade-steps">
+            <li>不要卸载旧版 TaskLens，直接打开下载好的 APK 覆盖安装。</li>
+            <li>安装后进入「设置 → 账号与云备份」，用邮箱验证码绑定邀请码。</li>
+            <li>点击「立即备份到云端」生成第一份云端快照。</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 更新日志 & FAQ -->
+    <section id="changelog" class="container reveal">
+      <div class="split-two">
+        <div>
+          <div class="section-head" style="margin-bottom: 18px;">
+            <div class="eyebrow">Release Notes</div>
+            <h2>版本演进记录</h2>
+          </div>
+          <div class="timeline">
+            <div class="release-card">
+              <div class="release-top">
+                <h3>v1.1.0 · 账号与云备份</h3>
+                <span class="release-date">2026-12-15</span>
+              </div>
+              <ul class="release-list" id="releaseHighlights">
+                <li>新增「账号与云备份」：支持免费邮箱验证码绑定与结构化云端备份。</li>
+                <li>支持多设备授权恢复：门禁页新增「已有账号，邮箱登录恢复」，仅已绑定有效邀请码的账号可登录找回。</li>
+                <li>支持完整结构化恢复：还原任务、四象限、提醒配置、打卡计划与全部历史记录，恢复前支持预览摘要与一键回滚。</li>
+                <li>缺失打卡照片改为「仅存原设备」优雅提示；升级同包名同签名无损覆盖 1.0。</li>
+              </ul>
+            </div>
+
+            <div class="release-card">
+              <div class="release-top">
+                <h3>v1.0.0 · 正式版</h3>
+                <span class="release-date">2026-12-15</span>
+              </div>
+              <ul class="release-list">
+                <li>DeepSeek 识图与批量建任务、四象限管理、精确截止提醒与统计。</li>
+                <li>多模式习惯打卡、番茄计时、学习照片记录与 CSV 导出。</li>
+                <li>引入一机一码邀请码门禁（剪贴板粘贴/复制）与 7 天离线宽限验证。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div id="faq">
+          <div class="section-head" style="margin-bottom: 18px;">
+            <div class="eyebrow">FAQ</div>
+            <h2>常见问题解答</h2>
+          </div>
+          <div class="faq-list">
+            <details class="faq" open>
+              <summary>没有邀请码，只用邮箱验证码可以直接登录吗？</summary>
+              <p>不能。为防止未授权绕过门禁，首次使用必须先输入有效邀请码激活；进入应用后再到「设置 → 账号与云备份」绑定邮箱。之后换手机或重装时，才能直接用这个已绑定的邮箱验证码恢复进入。</p>
+            </details>
+            <details class="faq">
+              <summary>1.0 升级到 1.1 会清空我现在的任务和打卡吗？</summary>
+              <p>不会。请保留手机上原有的 1.0 应用，直接覆盖安装 1.1，原有本地任务、打卡记录、DeepSeek 密钥和邀请码激活状态都会完整保留，无需重新激活。</p>
+            </details>
+            <details class="faq">
+              <summary>为什么备份里不包含任务截图和打卡照片？</summary>
+              <p>一方面图片体积大且属于个人隐私媒体，另一方面当前云端采用免费额度配置，只备份轻量结构化数据可确保长期免费稳定运行。后续如需恢复照片，建议自行保留原设备图片。</p>
+            </details>
+            <details class="faq">
+              <summary>手机和电脑/平板可以同时登录同一个账号吗？</summary>
+              <p>可以。1.1 支持同一已绑定账号在多台设备同时登录与恢复。若某台设备更新了云端备份，另一台设备上传时会自动提示版本冲突，避免旧数据误覆盖新备份。</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>TaskLens 1.1 · 本地优先大学生学习任务与习惯助手（com.tasklens.mobile）</div>
+      <div style="display:flex; gap:16px;">
+        <a href="#features">核心功能</a>
+        <a href="#privacy">隐私边界</a>
+        <a href="https://github.com/yunguanghou556-bit/TaskLens-Releases/releases" target="_blank" rel="noopener">公开更新仓库</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 国内通道未配置说明弹窗 -->
+  <div class="modal-backdrop" id="cnModal" role="dialog" aria-modal="true" aria-labelledby="cnModalTitle">
+    <div class="modal">
+      <h3 id="cnModalTitle">国内网盘直连尚未配置链接</h3>
+      <p>当前版本的国内分流链接还未填写到 <code>version.json</code> 的 <code>cnDownloadUrl</code> 字段中。您可以通过以下方式下载：</p>
+      <ul class="release-list" style="margin-bottom: 16px;">
+        <li>如果当前网络可访问 GitHub，可直接点击「GitHub 官方直链」下载；</li>
+        <li>开发者将蓝奏云 / 123云盘链接写入 <code>version.json</code> 并重新上传后，本按钮将自动变成免 VPN 一键直连下载。</li>
+      </ul>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn btn-secondary" id="closeModalBtn" type="button">知道了</button>
+        <a class="btn btn-primary" id="modalGhBtn" href="https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/download/v1.1.0/TaskLens-v1.1.0.apk" target="_blank" rel="noopener">使用 GitHub 直链</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const themeToggle = document.getElementById('themeToggle');
+      const themeIcon = document.getElementById('themeIcon');
+
+      function applyTheme(mode) {
+        root.setAttribute('data-theme', mode);
+        localStorage.setItem('tasklens_site_theme', mode);
+        themeIcon.innerHTML = mode === 'dark'
+          ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+          : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+      }
+
+      const savedTheme = localStorage.getItem('tasklens_site_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme(savedTheme || (prefersDark ? 'dark' : 'light'));
+
+      themeToggle.addEventListener('click', function () {
+        applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      // Toast 工具
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.classList.remove('show');
+        }, 2200);
+      }
+
+      // 真机交互预览状态
+      let currentTab = 'home';
+      let timerRunning = false;
+      let timerSeconds = 25 * 60;
+      let timerHandle = null;
+      const demoTasks = [
+        { id: 't1', title: '机器学习实验四报告提交', course: '人工智能导论', due: '今晚 23:59', q: 'q1', qLabel: 'I · 立即处理', done: false },
+        { id: 't2', title: '高等数学第七章习题订正', course: '高等数学', due: '明天 18:00', q: 'q2', qLabel: 'II · 计划安排', done: false },
+        { id: 't3', title: '组会 PPT 汇报提纲整理', course: '专业实践', due: '周五 14:00', q: 'q3', qLabel: 'III · 尽快处理', done: true }
+      ];
+
+      const phoneBody = document.getElementById('phoneBody');
+      const phoneTabs = document.querySelectorAll('.phone-tab');
+
+      function formatClock(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return m + ':' + s;
+      }
+
+      function renderPhone() {
+        phoneTabs.forEach(function (btn) {
+          btn.classList.toggle('active', btn.dataset.tab === currentTab);
+        });
+
+        if (currentTab === 'home') {
+          const doneCount = demoTasks.filter(function (t) { return t.done; }).length;
+          const pendingCount = demoTasks.length - doneCount;
+          const rate = Math.round((doneCount / demoTasks.length) * 100);
+          phoneBody.innerHTML =
+            '<div class="phone-header">' +
+              '<div class="phone-title">今日任务</div>' +
+              '<button class="phone-pill-btn" type="button" id="aiDemoBtn">DeepSeek 识图 +</button>' +
+            '</div>' +
+            '<div class="mini-stats">' +
+              '<div class="mini-stat"><strong>' + pendingCount + '</strong><span>待完成</span></div>' +
+              '<div class="mini-stat"><strong>' + doneCount + '</strong><span>已完成</span></div>' +
+              '<div class="mini-stat"><strong>' + rate + '%</strong><span>准时推进</span></div>' +
+            '</div>' +
+            demoTasks.map(function (t) {
+              return (
+                '<button class="task-card ' + (t.done ? 'done' : '') + '" type="button" data-task-id="' + t.id + '">' +
+                  '<div class="task-check">' + (t.done ? '✓' : '') + '</div>' +
+                  '<div style="flex:1; min-width:0;">' +
+                    '<div class="task-name">' + t.title + '</div>' +
+                    '<div class="task-meta">' +
+                      '<span class="q-tag ' + t.q + '">' + t.qLabel + '</span>' +
+                      '<span>' + t.course + ' · ' + t.due + '</span>' +
+                    '</div>' +
+                  '</div>' +
+                '</button>'
+              );
+            }).join('');
+
+          document.getElementById('aiDemoBtn').addEventListener('click', function () {
+            showToast('真机支持选图裁剪 / 分享群文字批量导入');
+          });
+          phoneBody.querySelectorAll('.task-card').forEach(function (card) {
+            card.addEventListener('click', function () {
+              const item = demoTasks.find(function (t) { return t.id === card.dataset.taskId; });
+              if (item) {
+                item.done = !item.done;
+                renderPhone();
+              }
+            });
+          });
+          return;
+        }
+
+        if (currentTab === 'quadrants') {
+          phoneBody.innerHTML =
+            '<div class="phone-header"><div class="phone-title">四象限矩阵</div><span style="font-size:11px;color:var(--text-3);">实时分布</span></div>' +
+            '<div class="quad-grid-mini">' +
+              '<div class="quad-box"><h4 style="color:var(--q1);"><span>I 重要且紧急</span><span>1</span></h4><div class="quad-item">机器学习实验四</div></div>' +
+              '<div class="quad-box"><h4 style="color:var(--q2);"><span>II 重要不紧急</span><span>2</span></h4><div class="quad-item">高数习题订正</div><div class="quad-item">英语六级真题</div></div>' +
+              '<div class="quad-box"><h4 style="color:var(--q3);"><span>III 不重要紧急</span><span>1</span></h4><div class="quad-item">组会 PPT 提纲</div></div>' +
+              '<div class="quad-box"><h4 style="color:var(--q4);"><span>IV 适当处理</span><span>1</span></h4><div class="quad-item">整理课程资料</div></div>' +
+            '</div>';
+          return;
+        }
+
+        if (currentTab === 'habits') {
+          phoneBody.innerHTML =
+            '<div class="phone-header"><div class="phone-title">打卡与专注</div><span style="font-size:11px;color:var(--brand);font-weight:700;">连续 21 天</span></div>' +
+            '<div class="habit-card">' +
+              '<div class="habit-top"><span class="habit-title">💻 深度学习与编程</span><span class="habit-badge">番茄计时</span></div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+                '<strong style="font-size:24px;font-family:var(--mono);">' + formatClock(timerSeconds) + '</strong>' +
+                '<button class="phone-pill-btn" id="toggleTimerBtn" type="button">' + (timerRunning ? '暂停专注' : '开始计时') + '</button>' +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill" style="width:' + Math.max(12, Math.round(((1500 - timerSeconds) / 1500) * 100)) + '%;"></div></div>' +
+            '</div>' +
+            '<div class="habit-card">' +
+              '<div class="habit-top"><span class="habit-title">📖 专业英语阅读</span><span class="habit-badge">30 / 30 分钟</span></div>' +
+              '<div class="progress-track"><div class="progress-fill" style="width:100%;"></div></div>' +
+              '<span style="font-size:11.5px;color:var(--text-3);">今日已达标 · 仅支持本地照片留存</span>' +
+            '</div>';
+
+          document.getElementById('toggleTimerBtn').addEventListener('click', function () {
+            if (timerRunning) {
+              clearInterval(timerHandle);
+              timerRunning = false;
+            } else {
+              timerRunning = true;
+              timerHandle = setInterval(function () {
+                if (timerSeconds > 0) timerSeconds--;
+                if (currentTab === 'habits') renderPhone();
+              }, 1000);
+            }
+            renderPhone();
+          });
+          return;
+        }
+
+        phoneBody.innerHTML =
+          '<div class="phone-header"><div class="phone-title">账号与云备份</div><span class="q-tag q4">已授权 2 台</span></div>' +
+          '<div class="cloud-card-mini">' +
+            '<div style="font-size:13px;font-weight:700;">student@example.edu.cn</div>' +
+            '<div style="font-size:11.5px;color:var(--text-3);">已绑定邀请码 · 最近备份：今天 12:15 (第 4 版)</div>' +
+            '<div class="mini-stats">' +
+              '<div class="mini-stat"><strong>12</strong><span>任务</span></div>' +
+              '<div class="mini-stat"><strong>4</strong><span>打卡计划</span></div>' +
+              '<div class="mini-stat"><strong>SHA</strong><span>校验通过</span></div>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;margin-top:4px;">' +
+              '<button class="phone-pill-btn" id="demoBackupBtn" type="button" style="flex:1;padding:8px;">立即备份</button>' +
+              '<button class="phone-pill-btn" id="demoRestoreBtn" type="button" style="flex:1;padding:8px;">恢复预览</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="cloud-card-mini" style="font-size:11.5px;color:var(--text-2);">' +
+            '<strong style="color:var(--text);">隐私护盾</strong>' +
+            '<span>截图、打卡照片与 DeepSeek 密钥仅保存在本机，换机恢复前自动保留本机回滚副本。</span>' +
+          '</div>';
+
+        document.getElementById('demoBackupBtn').addEventListener('click', function () {
+          showToast('结构化数据已加密校验并写入用户隔离行');
+        });
+        document.getElementById('demoRestoreBtn').addEventListener('click', function () {
+          showToast('已保存本机回滚副本，可随时一键撤回');
+        });
+      }
+
+      phoneTabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentTab = btn.dataset.tab;
+          renderPhone();
+        });
+      });
+      renderPhone();
+
+      // 下载元数据读取（同源 ./version.json，免 VPN）
+      let currentSha = 'ed65f46415099959d0cf143a584a74e586700afee64e6dd0d0412154f6be8eb2';
+      let currentCnUrl = '';
+      let currentCnCode = '';
+
+      const cnModal = document.getElementById('cnModal');
+      const cnDownloadBtn = document.getElementById('cnDownloadBtn');
+
+      function applyReleaseData(meta) {
+        if (!meta) return;
+        if (meta.tag) {
+          document.getElementById('navVersionBadge').textContent = 'v' + (meta.version || '1.1');
+          document.getElementById('dlTag').textContent = meta.tag;
+        }
+        if (meta.version) {
+          document.getElementById('dlTitle').textContent = 'TaskLens ' + meta.version + ' (Android APK)';
+          document.getElementById('dlVersion').textContent = meta.version + ' (build ' + (meta.versionCode || 12) + ')';
+        }
+        if (meta.apkSize) document.getElementById('dlSize').textContent = meta.apkSize;
+        if (meta.packageName) document.getElementById('dlPkg').textContent = meta.packageName;
+        if (meta.minAndroid && meta.releaseDate) {
+          document.getElementById('dlAndroidDate').textContent = meta.minAndroid + ' · ' + meta.releaseDate;
+        }
+        if (meta.sha256) {
+          currentSha = meta.sha256;
+          document.getElementById('dlSha').textContent = 'SHA-256: ' + meta.sha256;
+        }
+        if (meta.githubApkUrl) {
+          document.getElementById('ghApkBtn').href = meta.githubApkUrl;
+          document.getElementById('modalGhBtn').href = meta.githubApkUrl;
+        }
+        if (meta.githubReleaseUrl) {
+          document.getElementById('ghPageBtn').href = meta.githubReleaseUrl;
+        }
+        if (Array.isArray(meta.highlights) && meta.highlights.length > 0) {
+          document.getElementById('releaseHighlights').innerHTML = meta.highlights
+            .map(function (item) { return '<li>' + item.replace(/</g, '&lt;') + '</li>'; })
+            .join('');
+        }
+        currentCnUrl = (meta.cnDownloadUrl || '').trim();
+        currentCnCode = (meta.cnAccessCode || '').trim();
+        if (currentCnUrl && /^https:\/\//i.test(currentCnUrl)) {
+          cnDownloadBtn.href = currentCnUrl;
+          cnDownloadBtn.target = '_blank';
+          cnDownloadBtn.rel = 'noopener';
+          document.getElementById('cnBtnText').textContent = meta.cnDownloadLabel || '国内直连下载（免 VPN）';
+          if (currentCnCode) {
+            document.getElementById('cnCodeRow').style.display = 'flex';
+            document.getElementById('cnCodeVal').textContent = currentCnCode;
+          }
+        }
+      }
+
+      fetch('./version.json', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(applyReleaseData)
+        .catch(function () {});
+
+      cnDownloadBtn.addEventListener('click', function (e) {
+        if (!currentCnUrl) {
+          e.preventDefault();
+          cnModal.classList.add('open');
+        }
+      });
+
+      document.getElementById('closeModalBtn').addEventListener('click', function () {
+        cnModal.classList.remove('open');
+      });
+      cnModal.addEventListener('click', function (e) {
+        if (e.target === cnModal) cnModal.classList.remove('open');
+      });
+
+      function copyText(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(successMsg);
+          }).catch(function () {
+            showToast('请长按文本手动复制');
+          });
+        } else {
+          showToast('请长按文本手动复制');
+        }
+      }
+
+      document.getElementById('copyShaBtn').addEventListener('click', function () {
+        copyText(currentSha, '已复制 SHA-256 校验值');
+      });
+
+      document.getElementById('copyCodeBtn').addEventListener('click', function () {
+        if (currentCnCode) copyText(currentCnCode, '已复制提取码：' + currentCnCode);
+      });
+
+      // 滚动渐显
+      if ('IntersectionObserver' in window) {
+        const obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('visible');
+              obs.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        document.querySelectorAll('.reveal').forEach(function (el) { obs.observe(el); });
+      } else {
+        document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('visible'); });
+      }
+    })();
+  </script>
+</body>
+</html>
