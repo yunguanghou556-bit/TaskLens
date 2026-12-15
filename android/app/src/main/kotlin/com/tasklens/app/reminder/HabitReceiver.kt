@@ -67,6 +67,15 @@ class HabitReceiver : BroadcastReceiver() {
             requireNotNull(c.getSystemService(NotificationManager::class.java)).cancel(id,1)
             requireNotNull(c.getSystemService(AlarmManager::class.java)).cancel(action(c,id,"later",0))
         }
+        private fun clearTimer(c: Context, id: String) {
+            requireNotNull(c.getSystemService(NotificationManager::class.java)).cancel(id,2)
+            requireNotNull(c.getSystemService(AlarmManager::class.java)).cancel(action(c,id,"timer_done",0))
+        }
+        private fun scheduleTimer(c: Context, p: JSONObject) {
+            val timerAt = p.optLong("timerAt", 0L)
+            if (timerAt <= System.currentTimeMillis()) return
+            schedule(c, timerAt, action(c, p.getString("id"), "timer_done", day(timerAt)))
+        }
         private fun next(c: Context, p: JSONObject) {
             val id = p.getString("id")
             val now = System.currentTimeMillis()
@@ -77,7 +86,8 @@ class HabitReceiver : BroadcastReceiver() {
             val start = maxOf(today,p.getInt("start"))
             val pauses = p.optJSONArray("pauses")
             if (pauses != null && (0 until pauses.length()).any { pauses.getJSONObject(it).isNull("to") }) return
-            val times = p.getJSONArray("times")
+            val times = p.optJSONArray("times") ?: return
+            if (times.length() == 0) return
             for (d in start..minOf(start+366,p.optInt("end",99999))) {
                 if (!due(p,d,keys)) continue
                 for (i in 0 until times.length()) {
@@ -102,12 +112,23 @@ class HabitReceiver : BroadcastReceiver() {
             val old = plans(c)
             if (json != null) prefs(c).edit().putString("plans",json).apply()
             val rows = plans(c)
+            val alarm = requireNotNull(c.getSystemService(AlarmManager::class.java))
             for (p in old) {
                 val id = p.getString("id")
-                requireNotNull(c.getSystemService(AlarmManager::class.java)).cancel(action(c,id,"ring",0))
-                if (rows.none { it.getString("id") == id }) clear(c,id)
+                alarm.cancel(action(c,id,"ring",0))
+                alarm.cancel(action(c,id,"timer_done",0))
+                val updated = rows.find { it.getString("id") == id }
+                if (updated == null) {
+                    clear(c,id)
+                    clearTimer(c,id)
+                } else if (updated.optLong("timerAt", 0L) <= 0L) {
+                    clearTimer(c,id)
+                }
             }
-            rows.forEach { next(c,it) }
+            rows.forEach {
+                next(c,it)
+                scheduleTimer(c,it)
+            }
         }
         private val pattern = longArrayOf(0,450,200,450,200,600)
         private fun tone(c: Context) = if (NotificationFactory.urgent(c))
@@ -181,9 +202,51 @@ class HabitReceiver : BroadcastReceiver() {
             } else note.setTimeoutAfter(15000)
             try { manager.notify(id,1,note.build()) } catch (e: SecurityException) { if(preview) throw e }
         }
+        private fun notifyTimerDone(c: Context, p: JSONObject) {
+            val manager = requireNotNull(c.getSystemService(NotificationManager::class.java))
+            val buzz = p.optBoolean("vibrate", true)
+            val id = p.getString("id")
+            val goalText = p.optString("goalText", "")
+            val body = if (goalText.isNotBlank()) {
+                "已达到今日目标 $goalText，点击打开保存本次计时"
+            } else {
+                "已达到今日计时目标，点击打开保存本次计时"
+            }
+            val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
+            val note = NotificationCompat.Builder(c, channel(c, buzz))
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setContentTitle("${p.getString("name")} · 计时已达标")
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            if (Build.VERSION.SDK_INT < 26) {
+                note.setSound(
+                    tone(c),
+                    if (NotificationFactory.urgent(c)) {
+                        android.media.AudioManager.STREAM_ALARM
+                    } else {
+                        android.media.AudioManager.STREAM_NOTIFICATION
+                    }
+                )
+                if (buzz) note.setVibrate(pattern)
+            }
+            try {
+                manager.notify(id, 2, note.build())
+            } catch (_: SecurityException) {
+                /* notification permission revoked */
+            }
+        }
         @Synchronized private fun receive(c: Context, intent: Intent) {
             val id = intent.getStringExtra("id") ?: return
             val p = plans(c).find { it.getString("id")==id } ?: return
+            if (intent.action == "timer_done") {
+                if (p.optLong("timerAt", 0L) > 0L) {
+                    notifyTimerDone(c, p)
+                }
+                return
+            }
             val d = intent.getIntExtra("day",0)
             val now = System.currentTimeMillis()
             if (d != day(now) || !due(p,d,pending(c))) {

@@ -683,6 +683,8 @@ class _TimerCard extends ConsumerWidget {
           ((p.data['phase'] as int? ?? 0) + p.elapsed(now)) % (p.work + p.rest);
       final rest = phase >= p.work;
       final elapsed = p.value(today) + p.focused(now) / 60;
+      final targetGoal = p.log(today)['goal'] as num? ?? p.goal;
+      final reached = elapsed + 1e-8 >= targetGoal;
       return Card(
         child: Column(
           children: [
@@ -706,6 +708,19 @@ class _TimerCard extends ConsumerWidget {
                 color: Color(p.color),
               ),
             ),
+            if (p.running > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  reached
+                      ? '已达今日目标，点击「暂停并保存」即可完成打卡'
+                      : '到达 ${progressText(p, targetGoal)} 时将自动通知提醒',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: reached ? Theme.of(ctx).colorScheme.primary : null,
+                    fontWeight: reached ? FontWeight.w600 : null,
+                  ),
+                ),
+              ),
             FilledButton.tonal(
               onPressed: () => ref.read(storeProvider).change((b) {
                 final v = b.find(p.id)!;

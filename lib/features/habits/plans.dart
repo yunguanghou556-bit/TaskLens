@@ -197,6 +197,56 @@ class Plan {
         : sec;
   }
 
+  int? timerGoalAtMs() {
+    if (type != 2 || running == 0) return null;
+    final startedAt = DateTime.fromMillisecondsSinceEpoch(running);
+    final startDay = dayOf(startedAt);
+    final targetMinutes = (log(startDay)['goal'] as num? ?? goal).toDouble();
+    final alreadyMinutes = value(startDay).toDouble();
+    if (targetMinutes <= 0 || alreadyMinutes + 1e-8 >= targetMinutes) {
+      return null;
+    }
+    final remainingFocusSec = ((targetMinutes - alreadyMinutes) * 60).ceil();
+    if (remainingFocusSec <= 0) return null;
+
+    final int wallSec;
+    if (!tomato) {
+      wallSec = remainingFocusSec;
+    } else {
+      if (work <= 0) return null;
+      final cycle = work + rest;
+      final prev = (data['phase'] as int? ?? 0) % cycle;
+      if (prev < work) {
+        final curWorkLeft = work - prev;
+        if (remainingFocusSec <= curWorkLeft) {
+          wallSec = remainingFocusSec;
+        } else {
+          final rem = remainingFocusSec - curWorkLeft;
+          final fullCycles = (rem - 1) ~/ work;
+          final tail = rem - fullCycles * work;
+          wallSec = curWorkLeft + rest + fullCycles * cycle + tail;
+        }
+      } else {
+        final curRestLeft = cycle - prev;
+        final fullCycles = (remainingFocusSec - 1) ~/ work;
+        final tail = remainingFocusSec - fullCycles * work;
+        wallSec = curRestLeft + fullCycles * cycle + tail;
+      }
+    }
+
+    final goalMs = running + wallSec * 1000;
+    var cutoffMs = DateTime(
+      startedAt.year,
+      startedAt.month,
+      startedAt.day + 1,
+    ).millisecondsSinceEpoch;
+    if (deadline != null && deadline! < cutoffMs) {
+      cutoffMs = deadline!;
+    }
+    if (goalMs > cutoffMs) return null;
+    return goalMs;
+  }
+
   void finishTimer(DateTime now) {
     if (running == 0) return;
     final d = dayOf(DateTime.fromMillisecondsSinceEpoch(running));
@@ -344,37 +394,45 @@ class HabitStore {
   Future<void> sync() async {
     if (!Platform.isAndroid) return;
     final b = await load();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final payload = <Map<String, dynamic>>[];
+    for (final p in b.plans) {
+      if (p.archived || p.expired || p.end < today) continue;
+      final times = p.data['times'] as List<dynamic>? ?? const [];
+      final rawTimerAt = p.timerGoalAtMs();
+      final timerAt = rawTimerAt != null && rawTimerAt > nowMs
+          ? rawTimerAt
+          : null;
+      if (times.isEmpty && timerAt == null) continue;
+      final startDay = p.running > 0
+          ? dayOf(DateTime.fromMillisecondsSinceEpoch(p.running))
+          : today;
+      final targetGoal = p.log(startDay)['goal'] as num? ?? p.goal;
+      payload.add({
+        for (final field in [
+          'id',
+          'name',
+          'vibrate',
+          'start',
+          'step',
+          'mask',
+          'weekly',
+          'pauses',
+          'deadline',
+        ])
+          field: p.data[field],
+        'times': times,
+        'end': p.end,
+        'done': [
+          for (var i = monday(today); i <= today; i++)
+            if (p.done(i)) i,
+        ],
+        if (timerAt != null) 'timerAt': timerAt,
+        if (timerAt != null) 'goalText': '${number(targetGoal)} ${p.unit}',
+      });
+    }
     try {
-      await habitChannel.invokeMethod<void>(
-        'habitSync',
-        jsonEncode([
-          for (final p in b.plans)
-            if (!p.archived &&
-                !p.expired &&
-                p.end >= today &&
-                (p.data['times'] as List<dynamic>? ?? []).isNotEmpty)
-              {
-                for (final field in [
-                  'id',
-                  'name',
-                  'times',
-                  'vibrate',
-                  'start',
-                  'step',
-                  'mask',
-                  'weekly',
-                  'pauses',
-                  'deadline',
-                ])
-                  field: p.data[field],
-                'end': p.end,
-                'done': [
-                  for (var i = monday(today); i <= today; i++)
-                    if (p.done(i)) i,
-                ],
-              },
-        ]),
-      );
+      await habitChannel.invokeMethod<void>('habitSync', jsonEncode(payload));
     } on PlatformException {
       return;
     }
