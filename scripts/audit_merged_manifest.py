@@ -9,8 +9,9 @@ import xml.etree.ElementTree as ET
 
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EXPECTED_PACKAGE = "com.tasklens.mobile"
-if os.getenv("GITHUB_EVENT_NAME") == "pull_request" or not os.getenv("GITHUB_ACTIONS"):
-    EXPECTED_PACKAGE += ".unsignedtest" if not os.getenv("ANDROID_KEYSTORE_PATH") else ""
+# CI builds test APKs even on main. Only the release job supplies a signing key.
+if not os.getenv("ANDROID_KEYSTORE_PATH"):
+    EXPECTED_PACKAGE += ".unsignedtest"
 REQUIRED_PERMISSIONS = [
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.SCHEDULE_EXACT_ALARM",

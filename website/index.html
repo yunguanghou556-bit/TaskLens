@@ -1424,14 +1424,14 @@
 
           <div class="meta-grid">
             <div class="meta-item"><span>版本号 / 构建号</span><strong id="dlVersion">1.4 (build 15)</strong></div>
-            <div class="meta-item"><span>安装包体积</span><strong id="dlSize">见发布页</strong></div>
+            <div class="meta-item"><span>安装包体积</span><strong id="dlSize">65.6 MiB</strong></div>
             <div class="meta-item"><span>应用包名</span><strong id="dlPkg">com.tasklens.mobile</strong></div>
             <div class="meta-item"><span>系统要求 / 发布日期</span><strong id="dlAndroidDate">Android 6.0+ · 2026-12-31</strong></div>
           </div>
 
           <div class="sha-box">
-            <span class="sha-text" id="dlSha">校验文件见 GitHub 发布页</span>
-            <button class="copy-btn" id="copyShaBtn" hidden type="button">复制校验值</button>
+            <span class="sha-text" id="dlSha">SHA-256: d76e91cf03fb0e761173c2d2c3053f173fdfa4fc05d90c365558ac93893f5dab</span>
+            <button class="copy-btn" id="copyShaBtn" type="button">复制校验值</button>
           </div>
         </div>
 
@@ -1895,7 +1895,7 @@
       renderPhone();
 
       // 读取 ./version.json
-      let currentSha = '';
+      let currentSha = 'd76e91cf03fb0e761173c2d2c3053f173fdfa4fc05d90c365558ac93893f5dab';
       let currentCnUrl = '';
       let currentCnCode = '';
 
