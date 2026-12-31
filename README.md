@@ -1,14 +1,18 @@
 <div align="center">
 
-# TaskLens 1.3
+# TaskLens 1.4
 
 **把课程截图变成带提醒的任务，用打卡记录每天的学习进度。**
 
-[打开官网](https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/) · [下载 Android 安装包](https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/#download) · [换机与备份](#换机与备份) · [开发指南](#开发指南)
+[下载 Android 版](https://github.com/yunguanghou556-bit/TaskLens/releases/tag/v1.4.0) · [换机与备份](#换机与备份) · [开发指南](#开发指南) · [MIT 许可证](LICENSE)
 
 </div>
 
-## 1.3 新增计时达标提醒
+## 打开即用
+
+从 1.4 开始，安装后直接进入首页。手动建任务、四象限、打卡和本地提醒都可以离线使用，无需注册或激活。邮箱登录仅用于可选的云备份。
+
+## 计时达标提醒
 
 给「专业课复习」设定每天 60 分钟的目标。上午已完成 40 分钟，晚上继续正向计时或使用番茄钟，累计达到 60 分钟时，TaskLens 会发出达标提醒。
 
@@ -26,33 +30,34 @@
 
 ## 安装与更新
 
-- **首次使用**　从[官网下载区](https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/#download)获取 APK，联网粘贴开发者提供的一次性邀请码进行激活。
-- **更新已有版本**　在「设置 → 检查更新」查看新版。直接覆盖安装同签名的新版 APK，保留本机任务和激活状态。请勿先卸载或清除应用数据。
+- **首次使用**　请使用 [v1.4.0 或以上的正式 APK](https://github.com/yunguanghou556-bit/TaskLens/releases)，旧安装包仍保留原有的启动限制。
+- **更新已有版本**　直接覆盖安装同签名的新版 APK。请勿先卸载或清除应用数据。
 - **使用截图识别**　在「设置 → 云端识图」配置 DeepSeek API Key。仅在确认后发送当前图片和本地时间。不使用云端识图也可以手动建任务。
 
 ## 换机与备份
 
-任务和打卡记录默认保存在本机。邮箱绑定用于恢复账号授权，云端备份用于恢复数据。**换机前请在旧手机完成备份，并确认上传成功。**
+任务和打卡记录默认保存在本机。云端备份用于恢复结构化数据，新账号需服务端支持 1.4，详见[部署说明](docs/account_backup.md)。**换机前请在旧手机完成备份，并确认上传成功。**
 
-1. 在已激活的旧手机打开「设置 → 账号与云备份」，用邮箱验证码登录并绑定账号。
+1. 在旧手机打开「设置 → 账号与云备份」，用邮箱验证码登录。
 2. 上传备份，核对云端记录的时间和内容。另行保存需要保留的图片。
-3. 在新设备上用已绑定邮箱恢复激活，预览云端备份并确认恢复。恢复前应用会保存本机回滚副本。
+3. 在新设备上用同一邮箱登录，预览云端备份并确认恢复。恢复前应用会保存本机回滚副本。
 
 | 云备份包含 | 仅保存在本机 |
 | --- | --- |
 | 任务、四象限分类、提醒配置与节点、单任务静音偏好 | 任务截图、打卡照片 |
-| 打卡计划、历史记录、统计重置基线 | DeepSeek API Key、设备激活凭据、登录令牌 |
+| 打卡计划、历史记录、统计重置基线 | DeepSeek API Key、设备标识、登录令牌 |
 
-多台设备可以使用同一绑定账号。若另一台设备已更新云端备份，上传时会提示版本冲突。请先核对最新备份，避免覆盖需要保留的记录。
+多台设备可以使用同一账号。若另一台设备已更新云端备份，上传时会提示版本冲突。请先核对最新备份，避免覆盖需要保留的记录。
 
 ## 版本记录
 
 | 版本 | 主要更新 |
 | --- | --- |
+| [1.4](https://github.com/yunguanghou556-bit/TaskLens/tree/v1.4.0) | 开源，首次安装直接进入首页；云端备份改为独立的邮箱登录 |
 | [1.3](https://github.com/yunguanghou556-bit/TaskLens/tree/v1.3.0) | 正向计时与番茄钟达标提醒、今日进度提示、暂停后取消提醒 |
 | [1.2](https://github.com/yunguanghou556-bit/TaskLens/tree/v1.2.0) | 官网版本检查、国内下载入口、官网五个页面的交互演示 |
-| [1.1](https://github.com/yunguanghou556-bit/TaskLens/tree/v1.1.0) | 邮箱验证码登录、多设备激活恢复、云端备份和本机回滚 |
-| 1.0 | 一次性邀请码、截图批量建任务、四象限、打卡与统计 |
+| [1.1](https://github.com/yunguanghou556-bit/TaskLens/tree/v1.1.0) | 邮箱验证码登录、多设备恢复、云端备份和本机回滚 |
+| 1.0 | 截图批量建任务、四象限、打卡与统计 |
 
 ## 开发指南
 
@@ -61,7 +66,7 @@
 | 界面与状态 | Flutter、Dart、Material 3、Riverpod、go_router · [功能模块](lib/features) |
 | 本地存储 | Drift、SQLite · [数据库](lib/data/database) |
 | Android 提醒 | Kotlin、AlarmManager、BroadcastReceiver · [原生提醒](android/app/src/main/kotlin/com/tasklens/app/reminder) |
-| 账号与备份 | 腾讯云 CloudBase Auth、PostgreSQL、行级安全策略 · [账号与备份指南](docs/account_backup.md) · [邀请码管理](docs/invitations.md) |
+| 账号与备份 | 腾讯云 CloudBase Auth、PostgreSQL、行级安全策略 · [账号与备份指南](docs/account_backup.md) |
 | 原生处理与测试 | C、C++、Python · [原生模块测试](scripts/test_native.py) · [16 KB 对齐检查](scripts/check_16kb_alignment.py) |
 
 使用 [.fvmrc](.fvmrc) 指定的 Flutter 版本，在项目根目录运行以下命令。构建对应发布版时，先切换至上表中的版本标签。
@@ -71,7 +76,11 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze
 flutter test
-flutter build apk --release --dart-define-from-file=cloud/invite-build.json
+flutter build apk --debug
 ```
 
-正式覆盖包需要沿用原发布签名。签名配置与自动检查见 [CI 工作流](.github/workflows/ci.yml) 和 [发布工作流](.github/workflows/release.yml)。请勿提交签名私钥、管理员凭据或邀请码明文。
+默认构建不使用云账号服务。如需接入自己的 CloudBase 环境，请按[部署说明](docs/account_backup.md)配置客户端参数。正式覆盖包需要沿用原发布签名。签名配置与自动检查见 [CI 工作流](.github/workflows/ci.yml) 和 [发布工作流](.github/workflows/release.yml)。请勿提交签名私钥或管理员凭据。
+
+## 开源许可
+
+项目原创代码按 [MIT License](LICENSE) 发布。第三方组件遵循各自的许可。

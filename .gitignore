@@ -55,6 +55,7 @@ android/key.properties
 .env
 .env.*
 
-# Private invite batches
+# Local cloud parameters and legacy private batches
+cloud/*.local.json
 **/codes.txt
 **/import.sql

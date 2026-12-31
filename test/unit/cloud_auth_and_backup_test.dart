@@ -100,9 +100,8 @@ class _FakeReminderGateway implements ReminderGateway {
 void main() {
   const config = CloudConfig(env: 'test-env-1', publishableKey: 'pub-key-123');
 
-  test('纯邮箱验证码登录/注册路由与未绑码账号拦截', () async {
+  test('新设备仅凭邮箱登录并登记，登记失败清除会话', () async {
     final store = _MemorySecretStore();
-    await store.write(config.installTokenKey, 'a' * 64);
     final calls = <String>[];
     var restoreResult = <String, dynamic>{
       'ok': false,
@@ -136,6 +135,8 @@ void main() {
                   '{"access_token":"at-1","refresh_token":"rt-1","expires_in":7200,"sub":"u-1"}',
             );
           case '/v1/rdb/rest/rpc/tasklens_restore_device':
+            expect(body['installation'], matches(RegExp(r'^[0-9a-f]{64}$')));
+            expect(body['device_label'], 'pixel');
             return CloudHttpResponse(
               statusCode: 200,
               body: jsonEncode(restoreResult),
@@ -165,9 +166,9 @@ void main() {
     expect(session.userId, 'u-1');
     expect(calls, contains('POST /auth/v1/signup'));
 
-    // 未绑定邀请码时恢复必须失败且自动清除本地会话
+    // 旧服务端拒绝新账号时不能留下半登录状态
     await expectLater(
-      () => auth.restoreDeviceAccess(deviceLabel: 'pixel'),
+      () => auth.registerBackupDevice(deviceLabel: 'pixel'),
       throwsA(
         isA<CloudAuthException>().having(
           (e) => e.code,
@@ -177,13 +178,16 @@ void main() {
       ),
     );
     expect(await auth.loadSavedSession(), isNull);
-    expect(await store.read(config.installLastCheckKey), isNull);
 
-    // 换已绑定账号放行
+    // 新服务端允许仅凭邮箱登录
     restoreResult = {'ok': true, 'code': 'restored', 'user_id': 'u-1'};
     await auth.verifyEmailOtpAndAuthenticate(challenge, '123456');
-    await auth.restoreDeviceAccess(deviceLabel: 'pixel');
-    expect(await store.read(config.installLastCheckKey), isNotNull);
+    await auth.registerBackupDevice(deviceLabel: 'pixel');
+    expect((await auth.loadSavedSession())?.userId, 'u-1');
+    expect(
+      calls.where((c) => c.endsWith('/tasklens_restore_device')),
+      hasLength(2),
+    );
   });
 
   test('云端备份上传、空云端保护、版本冲突检测、恢复与一键撤回', () async {

@@ -1,7 +1,7 @@
 name: tasklens
 description: "TaskLens — 面向大学生的本地优先截图标注与截止提醒任务管理应用"
 publish_to: 'none'
-version: 1.3.0+14
+version: 1.4.0+15
 
 environment:
   sdk: '>=3.12.0 <4.0.0'

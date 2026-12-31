@@ -151,7 +151,7 @@ class DartIoCloudTransport {
   }
 }
 
-/// 封装 CloudBase Auth V3 纯邮箱验证码登录与邀请码绑定/恢复校验。
+/// 封装 CloudBase Auth V3 纯邮箱验证码登录与云备份设备登记。
 class CloudAuthService {
   CloudAuthService({
     required CloudConfig config,
@@ -210,10 +210,7 @@ class CloudAuthService {
     await _secretStore.delete(_config.authSessionKey);
   }
 
-  Future<EmailOtpChallenge> sendEmailOtp(
-    String rawEmail, {
-    bool requireExistingUser = false,
-  }) async {
+  Future<EmailOtpChallenge> sendEmailOtp(String rawEmail) async {
     _requireConfigured();
     final email = normalizeEmail(rawEmail);
     if (!isValidEmail(email)) {
@@ -225,7 +222,7 @@ class CloudAuthService {
       path: '/auth/v1/verification',
       bearerToken: _config.publishableKey,
       deviceId: deviceId,
-      body: {'email': email, 'target': requireExistingUser ? 'USER' : 'ANY'},
+      body: {'email': email, 'target': 'ANY'},
     );
     final data = _decodeJsonMap(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -233,7 +230,6 @@ class CloudAuthService {
         response.statusCode,
         data,
         fallback: '发送验证码失败，请稍后重试',
-        requireExistingUser: requireExistingUser,
       );
     }
     final verificationId = (data['verification_id'] as String?)?.trim() ?? '';
@@ -241,12 +237,6 @@ class CloudAuthService {
       throw const CloudAuthException('验证码服务返回异常，请稍后重试');
     }
     final isUser = data['is_user'] == true;
-    if (requireExistingUser && data.containsKey('is_user') && !isUser) {
-      throw const CloudAuthException(
-        '该邮箱尚未绑定 TaskLens 账号，首次使用请先输入邀请码进入后再绑定',
-        code: 'user_not_found',
-      );
-    }
     final expiresIn = (data['expires_in'] as num?)?.toInt() ?? 600;
     return EmailOtpChallenge(
       verificationId: verificationId,
@@ -389,63 +379,31 @@ class CloudAuthService {
     return refreshed;
   }
 
-  /// 已激活用户首次绑定邮箱账号：事务内绑定本机邀请码并登记设备。
-  /// 若绑定冲突或邀请码无效，会自动清理本次未绑定会话，避免留下脏登录态。
-  Future<void> bindCurrentInstallation({String? deviceLabel}) async {
+  /// 仅在设置页完成邮箱验证后登记设备，不参与应用启动。
+  Future<void> registerBackupDevice({String? deviceLabel}) async {
     final session = await getValidSession();
-    final installToken = await _tokenStore.readToken();
-    if (installToken == null || installToken.isEmpty) {
-      await _clearSession();
-      throw const CloudAuthException(
-        '未检测到本机激活凭据，请先完成邀请码验证',
-        code: 'missing_installation',
+    try {
+      final result = await _callAuthenticatedRpc(
+        session: session,
+        rpcName: 'tasklens_restore_device',
+        params: {
+          'installation': await _tokenStore.getOrCreateToken(),
+          if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
+            'device_label': deviceLabel.trim(),
+        },
       );
+      if (result['ok'] == true) return;
+      final code = result['code'] as String? ?? 'registration_failed';
+      throw CloudAuthException(
+        code == 'account_not_bound'
+            ? '当前云服务尚未开放新账号备份，本机功能不受影响'
+            : '无法登记云备份设备，请检查账号状态后重试',
+        code: code,
+      );
+    } catch (_) {
+      await _clearSession();
+      rethrow;
     }
-
-    final result = await _callAuthenticatedRpc(
-      session: session,
-      rpcName: 'tasklens_bind_account',
-      params: {
-        'installation': installToken,
-        if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
-          'device_label': deviceLabel.trim(),
-      },
-    );
-
-    if (result['ok'] == true) {
-      await _tokenStore.markVerifiedNow();
-      return;
-    }
-
-    await _clearSession();
-    final code = result['code'] as String? ?? 'bind_failed';
-    throw CloudAuthException(_mapBindErrorMessage(code), code: code);
-  }
-
-  /// 门禁前的“已有账号，邮箱登录恢复”：仅放行已绑定且未停用邀请码的账号。
-  Future<void> restoreDeviceAccess({String? deviceLabel}) async {
-    final session = await getValidSession();
-    final installToken = await _tokenStore.getOrCreateToken();
-
-    final result = await _callAuthenticatedRpc(
-      session: session,
-      rpcName: 'tasklens_restore_device',
-      params: {
-        'installation': installToken,
-        if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
-          'device_label': deviceLabel.trim(),
-      },
-    );
-
-    if (result['ok'] == true) {
-      await _tokenStore.markVerifiedNow();
-      return;
-    }
-
-    await _clearSession();
-    await _tokenStore.clearLastVerified();
-    final code = result['code'] as String? ?? 'restore_failed';
-    throw CloudAuthException(_mapRestoreErrorMessage(code), code: code);
   }
 
   Future<CloudAccountStatus> fetchAccountStatus() async {
@@ -466,7 +424,7 @@ class CloudAuthService {
     );
   }
 
-  /// 退出登录（仅清理云端会话与令牌，不删除本机任务或激活凭据）。
+  /// 退出登录（仅清理云端会话与令牌，不删除本机任务）。
   Future<void> signOut() async {
     final saved = await loadSavedSession();
     if (saved != null && _config.isConfigured) {
@@ -658,7 +616,6 @@ class CloudAuthService {
     int statusCode,
     Map<String, dynamic> data, {
     required String fallback,
-    bool requireExistingUser = false,
   }) {
     final rawCode = (data['error'] ?? data['error_code'] ?? data['code'] ?? '')
         .toString()
@@ -669,15 +626,6 @@ class CloudAuthService {
             .toLowerCase();
     final combined = '$rawCode $rawDesc';
 
-    if (requireExistingUser &&
-        (combined.contains('not_found') ||
-            combined.contains('not found') ||
-            combined.contains('not exist'))) {
-      return const CloudAuthException(
-        '该邮箱尚未绑定 TaskLens 账号，首次使用请先输入邀请码进入后再绑定',
-        code: 'user_not_found',
-      );
-    }
     if (combined.contains('rate') ||
         combined.contains('limit') ||
         combined.contains('frequent') ||
@@ -702,18 +650,4 @@ class CloudAuthService {
     }
     return CloudAuthException(fallback, code: 'http_$statusCode');
   }
-
-  String _mapBindErrorMessage(String code) => switch (code) {
-    'invite_invalid' => '本机激活凭据无效或邀请码已被停用，无法绑定',
-    'invite_bound_other' => '该邀请码已绑定过其他邮箱账号，不能重复绑定到新账号',
-    'account_bound_other' => '该邮箱账号已绑定其他邀请码，请更换邮箱或直接用原账号恢复',
-    'conflict' => '并发绑定冲突，请稍后重试',
-    _ => '账号绑定失败，请稍后重试',
-  };
-
-  String _mapRestoreErrorMessage(String code) => switch (code) {
-    'account_not_bound' => '该邮箱尚未绑定有效邀请码。首次使用请返回输入邀请码激活，进入应用后再到设置里绑定邮箱',
-    'invite_disabled' => '该账号关联的邀请码已被停用，请联系开发者处理',
-    _ => '未能验证该账号的恢复权限，请稍后重试',
-  };
 }

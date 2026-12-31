@@ -3,10 +3,32 @@ begin;
 create schema if not exists tasklens_private;
 revoke all on schema tasklens_private from public, anon, authenticated;
 
-alter table tasklens_private.invites
-  add column if not exists bound_user_id text unique;
-alter table tasklens_private.invites
-  add column if not exists bound_at timestamptz;
+create table if not exists tasklens_private.backup_accounts (
+  user_id text primary key,
+  created_at timestamptz not null default now(),
+  disabled boolean not null default false
+);
+revoke all on tasklens_private.backup_accounts from public, anon, authenticated;
+
+-- Upgrade from 1.1–1.3: retain existing users, suspension flags and backups.
+-- Do not import unused codes or reset a previously migrated account.
+do $migration$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'tasklens_private' and table_name = 'invites'
+      and column_name = 'bound_user_id'
+  ) then
+    insert into tasklens_private.backup_accounts(user_id, created_at, disabled)
+      select bound_user_id, coalesce(bound_at, now()), disabled
+      from tasklens_private.invites where bound_user_id is not null
+      on conflict (user_id) do nothing;
+  end if;
+end;
+$migration$;
+
+drop function if exists public.tasklens_activate(text, text);
+drop function if exists public.tasklens_bind_account(text, text);
 
 create table if not exists tasklens_private.user_devices (
   user_id text not null,
@@ -22,143 +44,16 @@ create unique index if not exists idx_user_devices_installation_hash
 
 revoke all on table tasklens_private.user_devices from public, anon, authenticated;
 
-create or replace function public.tasklens_activate(invite text, installation text)
-returns boolean language plpgsql security definer set search_path = pg_catalog as $$
-declare
-  token text;
-begin
-  if installation is null or installation !~ '^[0-9a-f]{64}$' then
-    return false;
-  end if;
-  token := encode(sha256(convert_to(installation, 'UTF8')), 'hex');
-
-  if invite is null then
-    return exists(
-      select 1 from tasklens_private.invites
-      where installation_hash = token and not disabled
-    ) or exists(
-      select 1
-      from tasklens_private.user_devices d
-      join tasklens_private.invites i on i.bound_user_id = d.user_id
-      where d.installation_hash = token and not i.disabled
-    );
-  end if;
-
-  if invite !~ '^[A-Z2-7]{24}$' then
-    return false;
-  end if;
-
-  update tasklens_private.invites
-    set installation_hash = token,
-        activated_at = coalesce(activated_at, now())
-  where code_hash = encode(sha256(convert_to(invite, 'UTF8')), 'hex')
-    and not disabled
-    and (
-      installation_hash = token
-      or (
-        installation_hash is null
-        and bound_user_id is null
-        and (redeem_before is null or redeem_before > now())
-      )
-    );
-  return found;
-exception when unique_violation then
-  return false;
-end;
-$$;
-
-revoke all on function public.tasklens_activate(text, text) from public, anon, authenticated;
-grant execute on function public.tasklens_activate(text, text) to anon;
-
 create or replace function public.tasklens_has_active_account()
 returns boolean language sql stable security definer set search_path = pg_catalog as $$
   select auth.uid() is not null and exists(
-    select 1 from tasklens_private.invites
-    where bound_user_id = auth.uid() and not disabled
+    select 1 from tasklens_private.backup_accounts
+    where user_id = auth.uid() and not disabled
   );
 $$;
 
 revoke all on function public.tasklens_has_active_account() from public, anon, authenticated;
 grant execute on function public.tasklens_has_active_account() to authenticated;
-
-create or replace function public.tasklens_bind_account(
-  installation text,
-  device_label text default null
-)
-returns jsonb language plpgsql security definer set search_path = pg_catalog as $$
-declare
-  uid text := auth.uid();
-  token text;
-  inv tasklens_private.invites%rowtype;
-  existing_uid text;
-  clean_label text := nullif(left(btrim(coalesce(device_label, '')), 64), '');
-begin
-  if uid is null or uid = '' then
-    return jsonb_build_object('ok', false, 'code', 'unauthenticated');
-  end if;
-  if installation is null or installation !~ '^[0-9a-f]{64}$' then
-    return jsonb_build_object('ok', false, 'code', 'invalid_installation');
-  end if;
-  token := encode(sha256(convert_to(installation, 'UTF8')), 'hex');
-
-  select i.* into inv
-  from tasklens_private.invites i
-  where i.installation_hash = token
-  for update;
-
-  if not found then
-    select i.* into inv
-    from tasklens_private.user_devices d
-    join tasklens_private.invites i on i.bound_user_id = d.user_id
-    where d.installation_hash = token
-    for update of i;
-  end if;
-
-  if not found or inv.disabled then
-    return jsonb_build_object('ok', false, 'code', 'invite_invalid');
-  end if;
-
-  if inv.bound_user_id = uid then
-    insert into tasklens_private.user_devices(user_id, installation_hash, device_label)
-    values (uid, token, clean_label)
-    on conflict (installation_hash) do update
-      set last_seen_at = now(),
-          device_label = coalesce(excluded.device_label, tasklens_private.user_devices.device_label);
-    return jsonb_build_object('ok', true, 'code', 'already_bound', 'user_id', uid);
-  end if;
-
-  if inv.bound_user_id is not null and inv.bound_user_id <> uid then
-    return jsonb_build_object('ok', false, 'code', 'invite_bound_other');
-  end if;
-
-  select bound_user_id into existing_uid
-  from tasklens_private.invites
-  where bound_user_id = uid and code_hash <> inv.code_hash;
-
-  if found then
-    return jsonb_build_object('ok', false, 'code', 'account_bound_other');
-  end if;
-
-  update tasklens_private.invites
-    set bound_user_id = uid,
-        bound_at = coalesce(bound_at, now())
-  where code_hash = inv.code_hash;
-
-  insert into tasklens_private.user_devices(user_id, installation_hash, device_label)
-  values (uid, token, clean_label)
-  on conflict (installation_hash) do update
-    set user_id = excluded.user_id,
-        last_seen_at = now(),
-        device_label = coalesce(excluded.device_label, tasklens_private.user_devices.device_label);
-
-  return jsonb_build_object('ok', true, 'code', 'bound', 'user_id', uid);
-exception when unique_violation then
-  return jsonb_build_object('ok', false, 'code', 'conflict');
-end;
-$$;
-
-revoke all on function public.tasklens_bind_account(text, text) from public, anon, authenticated;
-grant execute on function public.tasklens_bind_account(text, text) to authenticated;
 
 create or replace function public.tasklens_restore_device(
   installation text,
@@ -168,7 +63,7 @@ returns jsonb language plpgsql security definer set search_path = pg_catalog as 
 declare
   uid text := auth.uid();
   token text;
-  inv tasklens_private.invites%rowtype;
+  account tasklens_private.backup_accounts%rowtype;
   clean_label text := nullif(left(btrim(coalesce(device_label, '')), 64), '');
 begin
   if uid is null or uid = '' then
@@ -179,17 +74,12 @@ begin
   end if;
   token := encode(sha256(convert_to(installation, 'UTF8')), 'hex');
 
-  select * into inv
-  from tasklens_private.invites
-  where bound_user_id = uid
-  for update;
-
-  if not found then
-    return jsonb_build_object('ok', false, 'code', 'account_not_bound');
-  end if;
-
-  if inv.disabled then
-    return jsonb_build_object('ok', false, 'code', 'invite_disabled');
+  insert into tasklens_private.backup_accounts(user_id)
+    values (uid) on conflict (user_id) do nothing;
+  select * into strict account from tasklens_private.backup_accounts
+    where user_id = uid for update;
+  if account.disabled then
+    return jsonb_build_object('ok', false, 'code', 'account_inactive');
   end if;
 
   delete from tasklens_private.user_devices
@@ -214,7 +104,7 @@ create or replace function public.tasklens_account_status(
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog as $$
 declare
   uid text := auth.uid();
-  inv tasklens_private.invites%rowtype;
+  account tasklens_private.backup_accounts%rowtype;
   dev_count int := 0;
   token text;
   cur_registered boolean := false;
@@ -223,9 +113,9 @@ begin
     return jsonb_build_object('bound', false, 'disabled', false, 'device_count', 0);
   end if;
 
-  select * into inv
-  from tasklens_private.invites
-  where bound_user_id = uid;
+  select * into account
+  from tasklens_private.backup_accounts
+  where user_id = uid;
 
   if not found then
     return jsonb_build_object(
@@ -245,13 +135,13 @@ begin
     cur_registered := exists(
       select 1 from tasklens_private.user_devices
       where user_id = uid and installation_hash = token
-    ) or (inv.installation_hash = token);
+    );
   end if;
 
   return jsonb_build_object(
     'bound', true,
-    'disabled', inv.disabled,
-    'bound_at', inv.bound_at,
+    'disabled', account.disabled,
+    'bound_at', account.created_at,
     'device_count', dev_count,
     'current_device_registered', cur_registered,
     'user_id', uid

@@ -27,7 +27,6 @@ class FlutterSecureKeyValueStore implements KeyValueSecretStore {
 }
 
 /// 集中管理 CloudBase 环境配置、网关地址与安全存储键名。
-/// 必须保留 1.0 与 0.2.3 的邀请凭据键名 `tasklens.invite.<env>` 不变。
 class CloudConfig {
   const CloudConfig({
     required this.env,
@@ -54,13 +53,12 @@ class CloudConfig {
   bool get isConfigured =>
       publishableKey.isNotEmpty && RegExp(r'^[a-z0-9-]+$').hasMatch(env);
 
+  // 沿用旧存储键，避免升级后重复登记同一台云备份设备。
   String get installTokenKey => 'tasklens.invite.$env';
-  String get installLastCheckKey => '$installTokenKey.last';
   String get authSessionKey => 'tasklens.auth.$env.session';
   String get deviceIdKey => 'tasklens.auth.$env.device_id';
   String get lastBackupUserKey => 'tasklens.auth.$env.last_backup_user_id';
   String get lastBackupRevKey => 'tasklens.auth.$env.last_backup_revision';
-  String get pendingRestoreNoticeKey => 'tasklens.auth.$env.restore_notice';
 
   Uri gatewayUri(String path, [Map<String, String>? queryParameters]) {
     final normalized = path.startsWith('/') ? path : '/$path';
@@ -116,20 +114,4 @@ class InstallationTokenStore {
     await _store.write(_config.deviceIdKey, id);
     return id;
   }
-
-  Future<DateTime?> readLastVerifiedAtUtc() async {
-    final raw = await _store.read(_config.installLastCheckKey);
-    if (raw == null || raw.isEmpty) return null;
-    return DateTime.tryParse(raw);
-  }
-
-  Future<void> markVerifiedNow() {
-    return _store.write(
-      _config.installLastCheckKey,
-      DateTime.now().toUtc().toIso8601String(),
-    );
-  }
-
-  Future<void> clearLastVerified() =>
-      _store.delete(_config.installLastCheckKey);
 }

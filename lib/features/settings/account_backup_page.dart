@@ -163,7 +163,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
     }
   }
 
-  Future<void> _verifyAndBind() async {
+  Future<void> _verifyAndLogin() async {
     final challenge = _challenge;
     if (_busy || challenge == null) return;
     setState(() {
@@ -176,7 +176,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
       final backup = ref.read(cloudBackupServiceProvider);
       final db = ref.read(appDatabaseProvider);
       await auth.verifyEmailOtpAndAuthenticate(challenge, _codeController.text);
-      await auth.bindCurrentInstallation(deviceLabel: _deviceLabel());
+      await auth.registerBackupDevice(deviceLabel: _deviceLabel());
 
       ref.invalidate(cloudSessionProvider);
       _codeController.clear();
@@ -191,7 +191,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
         final action = await showDialog<String>(
           context: context,
           builder: (dialog) => AlertDialog(
-            title: const Text('邮箱绑定成功'),
+            title: const Text('邮箱登录成功'),
             content: Text(
               '云端已存在历史备份（${_formatSummary(preview.summary)}，更新于 ${_formatIso(preview.updatedAtIso)}）。'
               '${hasLocal ? '\n\n当前手机上也有数据，你希望如何处理？' : ''}',
@@ -213,7 +213,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
         }
       } else {
         setState(() {
-          _statusMessage = '邮箱绑定成功！原本地数据已完整保留，建议立即备份到云端';
+          _statusMessage = '邮箱登录成功！原本地数据已完整保留，建议立即备份到云端';
           _isError = false;
         });
       }
@@ -574,12 +574,12 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              '绑定邮箱账号（免费）',
+              '邮箱登录（可选）',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             const Text(
-              '无需密码，通过邮箱验证码即可绑定当前邀请码并开启跨设备备份与换机恢复。绑定不会清空本机已有任务。',
+              '登录仅用于云备份与换机恢复。本机任务和打卡无需登录，登录也不会覆盖本机数据。',
               style: TextStyle(fontSize: 13, height: 1.45),
             ),
             const SizedBox(height: 16),
@@ -628,14 +628,14 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
               child: FilledButton(
                 onPressed: (_busy || _challenge == null)
                     ? null
-                    : _verifyAndBind,
+                    : _verifyAndLogin,
                 child: _busy
                     ? const SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('验证并绑定账号'),
+                    : const Text('验证并登录'),
               ),
             ),
           ],
@@ -674,8 +674,8 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
                     Chip(
                       label: Text(
                         disabled
-                            ? '邀请码已停用'
-                            : (status?.bound == true ? '已绑定授权' : '待核验'),
+                            ? '云备份已停用'
+                            : (status?.bound == true ? '已登录' : '待核验'),
                       ),
                     ),
                   ],
@@ -759,7 +759,7 @@ class _AccountBackupPageState extends ConsumerState<AccountBackupPage> {
             SizedBox(height: 6),
             Text(
               '• 会备份：任务、四象限分类、提醒配置与节点、打卡计划与全部历史记录、统计重置基线、单任务静音偏好。\n'
-              '• 不会备份（仅留在本机）：任务截图、打卡照片、DeepSeek API Key、邀请码激活凭据与登录令牌。\n'
+              '• 不会备份（仅留在本机）：任务截图、打卡照片、DeepSeek API Key、备份设备标识与登录令牌。\n'
               '• 换机提示：在新手机输入同一邮箱验证码即可恢复账号与结构化数据；原手机上的照片需自行留存。',
               style: TextStyle(fontSize: 12.5, height: 1.55),
             ),

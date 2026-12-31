@@ -28,7 +28,7 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsTile(
                     icon: Icons.cloud_sync_outlined,
                     title: '账号与云备份',
-                    subtitle: '绑定邮箱、云端备份与换机恢复（免费，不含图片）',
+                    subtitle: '邮箱登录、云端备份与换机恢复（免费，不含图片）',
                     onTap: () => context.push('/settings/account'),
                   ),
                   const Divider(height: 1),
@@ -200,7 +200,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
         builder: (dialog) => AlertDialog(
           title: Text('发现新版 ${info.tag}'),
           content: Text(
-            '前往 TaskLens 官网下载页获取新版 APK 即可覆盖安装，请保留原应用。$highlightsText',
+            '前往 TaskLens 发布页获取新版 APK 即可覆盖安装，请保留原应用。$highlightsText',
           ),
           actions: [
             TextButton(
@@ -209,7 +209,7 @@ class _VersionInfoCardState extends State<_VersionInfoCard> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('前往官网下载'),
+              child: const Text('前往发布页'),
             ),
           ],
         ),

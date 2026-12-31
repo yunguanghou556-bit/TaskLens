@@ -206,7 +206,7 @@ class CloudBackupService {
       }
       if (code == 'account_inactive') {
         throw const CloudBackupException(
-          '当前账号绑定的邀请码已停用，无法写入云端备份',
+          '当前账号无法使用云备份',
           code: 'account_inactive',
         );
       }
@@ -224,7 +224,6 @@ class CloudBackupService {
         data['updated_at'] as String? ?? _nowUtc().toIso8601String();
     await _secretStore.write(_config.lastBackupUserKey, session.userId);
     await _secretStore.write(_config.lastBackupRevKey, newRev.toString());
-    await _secretStore.delete(_config.pendingRestoreNoticeKey);
 
     return CloudBackupUploadResult(
       backupRevision: newRev,
@@ -268,7 +267,6 @@ class CloudBackupService {
       _config.lastBackupRevKey,
       meta.backupRevision.toString(),
     );
-    await _secretStore.delete(_config.pendingRestoreNoticeKey);
     return meta;
   }
 

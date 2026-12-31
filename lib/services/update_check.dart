@@ -20,9 +20,9 @@ class UpdateCheck {
   static const officialManifest =
       'https://thoughtless-mole-d8e6mfu94e17736-1560728185.tcloudbaseapp.com/version.json';
   static const githubLatestPage =
-      'https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/latest';
+      'https://github.com/yunguanghou556-bit/TaskLens/releases/latest';
   static const releases =
-      'https://api.github.com/repos/yunguanghou556-bit/TaskLens-Releases/releases/latest';
+      'https://api.github.com/repos/yunguanghou556-bit/TaskLens/releases/latest';
   static const _channel = MethodChannel('tasklens/share');
 
   static List<int> _parts(String version) {
@@ -122,7 +122,8 @@ class UpdateCheck {
               .timeout(const Duration(seconds: 10));
           final decoded = jsonDecode(raw);
           if (decoded is Map<String, dynamic>) {
-            return parseOfficialManifest(current, decoded);
+            final info = parseOfficialManifest(current, decoded);
+            if (info != null) return info;
           }
         }
       } on FormatException {
@@ -142,7 +143,7 @@ class UpdateCheck {
         final tag = parseGithubRedirectTag(location);
         if (tag != null) {
           if (!isNewer(current, tag)) return null;
-          return UpdateInfo(tag: tag, downloadPageUrl: officialSite);
+          return UpdateInfo(tag: tag, downloadPageUrl: githubLatestPage);
         }
       } on FormatException {
         rethrow;
@@ -173,7 +174,7 @@ class UpdateCheck {
         jsonDecode(raw) as Map<String, dynamic>,
       );
       if (tag == null) return null;
-      return UpdateInfo(tag: tag, downloadPageUrl: officialSite);
+      return UpdateInfo(tag: tag, downloadPageUrl: githubLatestPage);
     } finally {
       client.close(force: true);
     }

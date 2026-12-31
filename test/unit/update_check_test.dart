@@ -57,7 +57,7 @@ void main() {
     );
     expect(
       UpdateCheck.parseGithubRedirectTag(
-        'https://github.com/yunguanghou556-bit/TaskLens-Releases/releases/tag/v1.2.0',
+        'https://github.com/yunguanghou556-bit/TaskLens/releases/tag/v1.2.0',
       ),
       'v1.2.0',
     );
